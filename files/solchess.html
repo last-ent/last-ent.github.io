@@ -290,17 +290,24 @@
      left edge; white's win-probability fills from the bottom */
   .evalbar-v {
     position: relative; flex: 0 0 16px; width: 16px; border-radius: 4px;
-    background: #161616; border: 1px solid #333; overflow: hidden;
+    background: #161616; border: 1px solid #333; overflow: visible;
   }
   .evalbar-v[hidden] { display: none; }
   .evalfill-v {
     position: absolute; left: 0; right: 0; bottom: 0; height: 50%;
-    background: #e6d8c8; transition: height 0.25s;
+    background: #e6d8c8; border-radius: 3px; transition: height 0.25s;
+  }
+  /* score label at the bar's bottom edge (readable over fill and bg alike) */
+  .evalbar-num {
+    position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+    font: 600 0.55rem/1 "SF Mono", "Cascadia Code", "Consolas", monospace;
+    color: #eee; background: rgba(0, 0, 0, 0.6);
+    padding: 2px 3px; border-radius: 3px; white-space: nowrap;
   }
 
   /* vertical menu stuck to the board's right edge (desktop; the mobile bottom
      toolbar .bbar carries the same five buttons) */
-  .bmenu { display: none; flex-direction: column; gap: 4px; flex: 0 0 auto; }
+  .bmenu { display: none; flex-direction: column; justify-content: center; gap: 4px; flex: 0 0 auto; }
   .bmenu .bbtn { width: 36px; min-height: 36px; }
 
   .browse-left { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 38px; flex: 0 0 auto; }
@@ -4242,6 +4249,7 @@ class Chess {
         <div class="board-row">
           <div class="evalbar-v" id="evalBarV" hidden title="engine evaluation">
             <div class="evalfill-v" id="evalFill"></div>
+            <div class="evalbar-num" id="evalBarNum"></div>
           </div>
           <div class="bboard" id="browseBoard"></div>
           <nav class="bmenu" aria-label="board menu">
@@ -4501,8 +4509,10 @@ class Chess {
 // the viewport height on tall windows — short windows no longer shrink it to
 // a thumbnail; side columns go fluid (280–320 / 240–300) and the eval bar +
 // side-menu trim to 16/36px so the board keeps the width.
+// v2.14 = side menu vertically centred against the board; eval score also
+// shown at the bottom edge of the vertical bar (dark pill, fill-safe).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.13';
+const SOLCHESS_VERSION = 'v2.14';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -5894,6 +5904,7 @@ function startBrowse(g, side) {
   // previous session so it opens empty (status reflects the toggle state).
   el('evalText').replaceChildren();
   el('evalNum').textContent = '';
+  const barNum0 = el('evalBarNum'); if (barNum0) barNum0.textContent = '';
   SF.lineScores = {};
   if (!SF.on) setEvalText('engine off');
   el('browseMovesStrip').classList.remove('open');
@@ -6451,8 +6462,11 @@ const SF = {
     const top = this.lineScores[1];
     const fill = el('evalFill');   // vertical bar: white's win probability
     if (fill) fill.style.height = top ? this.barPct(top) + '%' : '50%';
+    const score = top ? this.scoreStr(top) : '';
     const num = el('evalNum');
-    if (num) num.textContent = top ? this.scoreStr(top) : '';
+    if (num) num.textContent = score;
+    const barNum = el('evalBarNum');   // score at the bar's bottom edge too
+    if (barNum) barNum.textContent = score;
   },
   playLine(i) {
     const s = this.lineScores[i];
@@ -6494,6 +6508,7 @@ function toggleEngine() {
     SF.ready = false; SF.starting = false;
     el('enginePanel').classList.remove('live');   // panel itself never hides
     el('evalBarV').hidden = true;
+    const barNum = el('evalBarNum'); if (barNum) barNum.textContent = '';
     setEvalText('engine off');
     return;
   }
