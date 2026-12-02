@@ -315,6 +315,32 @@
   .game-info { min-width: 0; }
   .game-info .title { display: block; font-size: 1rem; color: #ddd; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+  /* players row: white name · result · black name (lichess-style) */
+  .players { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 0.8rem; color: #999; }
+  .p-side { flex: 0 0 auto; font-size: 0.9em; color: #777; }
+  .p-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-name.p-b { text-align: right; }
+  .p-res {
+    flex: 0 0 auto; color: #c8825f; font-weight: 600; font-size: 0.9em;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+  }
+  .p-res:empty { display: none; }
+  #gameMeta { display: none; }   /* desktop-only detail */
+
+  /* Copy FEN: icon-only in the mobile title row; labelled, full-width in the
+     desktop info card (one DOM node, responsive styling) */
+  .info-fen {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    flex: 0 0 auto; width: 38px; height: 36px; padding: 0;
+    background: #2a2a2a; color: #999; border: 1px solid #444; border-radius: 8px;
+    cursor: pointer; touch-action: manipulation; font-family: inherit; font-size: 0.9rem;
+    -webkit-user-select: none; user-select: none; transition: background 0.12s;
+  }
+  .info-fen:hover { background: #383838; }
+  .info-fen:active { background: #444; }
+  .info-fen svg { flex: 0 0 auto; }
+  .fen-label { display: none; }
+
   .browse-right { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; flex: 0 0 auto; }
   .engine-panel { border: 1px solid #333; border-radius: 10px; background: #202020; overflow: hidden; flex: 0 0 auto; }
   .ep-head {
@@ -334,25 +360,37 @@
   .ep-lines { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 8px; max-height: 34vh; max-height: 34dvh; overflow-y: auto; }
   .ep-lines:empty { display: none; }
 
-  /* desktop: three panels */
+  /* desktop: three panels — mid column vertically centred, side panels hug top */
   @media (min-width: 1000px) {
     .app.browsing { max-width: 1500px; }
     .browse-grid {
       display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px;
-      gap: 16px; align-items: start; flex: 1 1 auto; min-height: 0;
+      gap: 16px; flex: 1 1 auto; min-height: 0;
     }
+    .browse-mid { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
     .browse-left {
-      display: block; position: sticky; top: 12px;
-      border: 1px solid #333; border-radius: 10px; background: #202020; padding: 10px 12px;
+      display: block; align-self: start; position: sticky; top: 12px;
+      border: 1px solid #333; border-radius: 12px; background: #1f1f1f; padding: 14px;
     }
     #backBtn { display: none; }             /* breadcrumb replaces the back arrow */
-    .browse-left .spacer { display: none; }
-    .crumbs { display: flex; margin-bottom: 8px; }
-    .browse-right { position: sticky; top: 12px; margin-top: 0; }
+    .crumbs { display: flex; margin-bottom: 10px; }
+    .game-info .title { font-size: 1.12rem; margin-bottom: 10px; }
+    .players {
+      gap: 7px; font-size: 0.85rem; padding: 8px 0;
+      border-top: 1px solid #2d2d2d; border-bottom: 1px solid #2d2d2d;
+    }
+    .p-res {
+      background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px;
+      padding: 1px 7px; font-size: 0.78rem;
+    }
+    #gameMeta { display: block; margin-top: 8px; }
+    .info-fen { width: 100%; padding: 9px 10px; margin-top: 12px; }
+    .fen-label { display: inline; }
+    .browse-right { align-self: start; position: sticky; top: 12px; margin-top: 0; }
     .bbar { display: none; }                /* the vertical menu replaces it */
     .bmenu { display: flex; }
     #navEngine { display: none; }           /* engine lives in the menu on desktop */
-    .board-row { max-width: min(100%, calc(100dvh - 160px)); margin-left: auto; margin-right: auto; }
+    .board-row { max-width: min(100%, calc(100dvh - 150px)); margin-left: auto; margin-right: auto; }
     .moves-strip.open .moves-scroll { max-height: 46vh; max-height: 46dvh; }
   }
 
@@ -495,6 +533,11 @@
   .ex-done a { color: #c8825f; }
 
   .credit { margin-top: 8px; color: #3c3c3c; font-size: 0.66rem; text-align: center; line-height: 1.5; }
+  .site-foot {
+    margin-top: auto; padding-top: 14px;
+    color: #4a4a4a; font-size: 0.68rem; text-align: center; line-height: 1.6;
+  }
+  .site-foot span { display: block; }
 </style>
 </head>
 <body>
@@ -4045,6 +4088,14 @@ class Chess {
       On hosts without directory listings, keep <code>collections/collections.json</code> updated:</span><br>
       <code style="font-size:0.75rem">{"collections":["Name"], "encrypted":["Secret Name"]}</code></div>
     <div class="err" id="collError" hidden></div>
+
+    <!-- Site footer: attributions + version stamp live HERE (the landing
+         view), kept out of the game screens where they distract from the
+         board. Fill happens in boot(). -->
+    <div class="site-foot">
+      <span id="verLine"></span>
+      <span>Pieces: Wikimedia Commons (Cburnett &amp; Rfc1394) &mdash; CC BY-SA 3.0. PGN replay: chess.js (MIT).</span>
+    </div>
   </section>
 
   <!-- VIEW 2: GAMES IN A COLLECTION -->
@@ -4133,8 +4184,6 @@ class Chess {
         </table>
       </div>
     </div>
-
-    <div class="credit">Pieces: Wikimedia Commons (Cburnett &amp; Rfc1394) &mdash; CC BY-SA 3.0 via cm-chessboard. PGN replay: chess.js (MIT).</div>
   </section>
 
   <!-- VIEW 4: BROWSE (full-variation tree reader + authoring + engine)
@@ -4156,11 +4205,15 @@ class Chess {
         </nav>
         <div class="game-info">
           <span class="title" id="browseTitle"></span>
-          <div class="mini" id="browsePlayers"></div>
+          <div class="players">
+            <span class="p-side" aria-hidden="true">&#9812;</span><span class="p-name" id="plWhite"></span>
+            <span class="p-res" id="plResult"></span>
+            <span class="p-name p-b" id="plBlack"></span><span class="p-side" aria-hidden="true">&#9818;</span>
+          </div>
+          <div class="mini" id="gameMeta"></div>
         </div>
-        <span class="spacer"></span>
-        <button class="tool-btn" id="bposBtn" onclick="copyCurrentFen()" aria-label="copy FEN" title="Copy FEN">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        <button class="info-fen" id="bposBtn" onclick="copyCurrentFen()" aria-label="copy FEN" title="Copy FEN">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="fen-label">Copy FEN</span>
         </button>
       </aside>
 
@@ -4237,15 +4290,7 @@ class Chess {
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
       </button>
     </div>
-
-    <div class="credit">Pieces: Wikimedia Commons (Cburnett &amp; Rfc1394) &mdash; CC BY-SA 3.0 via cm-chessboard. Replay: chess.js (MIT).</div>
   </section>
-
-  <!-- Version stamp: visible on EVERY view so a deploy can be verified at a glance.
-       Fill happens in boot(): the fixed version constant is bumped per shipped
-       change, and the build time is the server-provided document.lastModified
-       (accurate for the copy actually loaded, cache included). -->
-  <div class="credit" id="verLine"></div>
 </div>
 
 <!-- POSITION MODAL (board diagram + Copy FEN) -->
@@ -4271,7 +4316,7 @@ class Chess {
     <button class="side-btn white" id="sideWhiteBtn" onclick="chooseSide('white')">&#9812; White</button>
     <button class="side-btn black" id="sideBlackBtn" onclick="chooseSide('black')">&#9818; Black</button>
   </div>
-  <div class="pos-hint">pick a mode &middot; then a side &middot; tap outside to cancel</div>
+  <div class="pos-hint">mode is remembered &middot; just pick a side &middot; tap outside to cancel</div>
 </div>
 
 <!-- PASSWORD PROMPT -->
@@ -4421,8 +4466,13 @@ class Chess {
 // phone nav row spreads first/last to the edges (no more fat-fingering ⏭ for
 // →); engine moves out of the nav row into the desktop side menu; "Browse &
 // Study" renamed to "Browse mode".
+// v2.11 = polish pass: attribution + version stamp moved to the collections
+// footer (game screens keep just the board/controls); open-game prompt
+// remembers the last mode choice (pick-a-side is the only tap); desktop mid
+// column vertically centred; game-info card redesigned (players row with
+// result, event/date/ECO meta, labelled Copy FEN button).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.10';
+const SOLCHESS_VERSION = 'v2.11';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4486,7 +4536,9 @@ const state = {
   finished: false,
   stripOpen: false,
   userAnns: {},               // ply index → {eval: symbol|null, qual: glyph|null}
-  pickMode: 'gtm',            // open-game prompt: 'gtm' | 'browse'
+  pickMode: (function () {    // open-game prompt: 'gtm' | 'browse' — remembered
+    try { const m = localStorage.getItem('solchess-pick-mode'); return m === 'browse' ? 'browse' : 'gtm'; } catch { return 'gtm'; }
+  })(),
   browse: null,               // browse session: {game, root, path, side, flip, sel, chess, error}
   boardTheme: (function () {  // persisted display preference; safe in any sandbox
     try { return localStorage.getItem('solchess-theme') || 'wood'; } catch { return 'wood'; }
@@ -5027,7 +5079,8 @@ function backToGames() { SF.pause(); show('view-games'); }
 // ── Mode prompt → game entry (GTM or browse) ──
 function promptSide(g) {
   state.pendingGame = g;
-  state.pickMode = 'gtm';
+  // Mode is NOT reset: the remembered choice stays pre-selected (saved by
+  // pickMode below), so the usual path is just tap-a-side and go.
   el('sideGameTitle').textContent = g.title;
   // Side buttons carry the players' names (last names), not generic labels.
   const tags = readTags(g.raw);
@@ -5039,7 +5092,11 @@ function promptSide(g) {
   el('sidePrompt').hidden = false;
 }
 function hideSidePrompt() { el('sidePrompt').hidden = true; }
-function pickMode(m) { state.pickMode = m; syncModeButtons(); }
+function pickMode(m) {
+  state.pickMode = m;
+  try { localStorage.setItem('solchess-pick-mode', m); } catch { /* private mode */ }
+  syncModeButtons();
+}
 function syncModeButtons() {
   el('modeGtm').classList.toggle('active', state.pickMode === 'gtm');
   el('modeBrowse').classList.toggle('active', state.pickMode === 'browse');
@@ -5764,10 +5821,14 @@ function startBrowse(g, side) {
   };
   el('browseTitle').textContent = g.title;
   const h = tree.headers;
-  const parts = [];
-  if (h.White || h.Black) parts.push(`${h.White || '?'} vs ${h.Black || '?'}`);
-  if (tree.result !== '*') parts.push(tree.result);
-  el('browsePlayers').textContent = parts.join('  \u00b7  ');
+  el('plWhite').textContent = h.White || 'White';
+  el('plBlack').textContent = h.Black || 'Black';
+  el('plResult').textContent = tree.result && tree.result !== '*' ? tree.result : '';
+  const metaBits = [];
+  if (h.Event && h.Event !== '?') metaBits.push(h.Event);
+  if (h.Date && !h.Date.startsWith('?')) metaBits.push(h.Date);
+  if (h.ECO && h.ECO !== '?') metaBits.push(h.ECO);
+  el('gameMeta').textContent = metaBits.join(' \u00b7 ');
   el('crumbColl').textContent = state.currentCollectionName || 'Games';
   el('browseMovesStrip').classList.remove('open');
   el('bmCaret').textContent = '\u25BC show';
@@ -7067,7 +7128,7 @@ async function boot() {
   if (dirOverride) state.collectionsBase = dirOverride.endsWith('/') ? dirOverride : dirOverride + '/';
   buildControls();
   show('view-collections');   // loads collections (show re-checks on every visit)
-  // Version stamp (every view): fixed constant + the server-provided build
+  // Version stamp: fixed constant + the server-provided build
   // time of the copy actually loaded (document.lastModified — HTTP
   // Last-Modified, also correct for a service-worker-cached shell).
   const verEl = el('verLine');
