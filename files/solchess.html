@@ -325,7 +325,7 @@
     font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
   }
   .p-res:empty { display: none; }
-  #gameMeta { display: none; }   /* desktop-only detail */
+  .gi-full { display: none; }   /* desktop-only full header card */
 
   /* Copy FEN: icon-only in the mobile title row; labelled, full-width in the
      desktop info card (one DOM node, responsive styling) */
@@ -360,37 +360,43 @@
   .ep-lines { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 8px; max-height: 34vh; max-height: 34dvh; overflow-y: auto; }
   .ep-lines:empty { display: none; }
 
-  /* desktop: three panels — mid column vertically centred, side panels hug top */
+  /* desktop: three panels — every column vertically centred, nothing hugs the top */
   @media (min-width: 1000px) {
     .app.browsing { max-width: 1500px; }
     .browse-grid {
-      display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px;
-      gap: 16px; flex: 1 1 auto; min-height: 0;
+      display: grid; grid-template-columns: 320px minmax(0, 1fr) 300px;
+      gap: 16px; align-items: center; flex: 1 1 auto; min-height: 0;
     }
     .browse-mid { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
     .browse-left {
-      display: block; align-self: start; position: sticky; top: 12px;
-      border: 1px solid #333; border-radius: 12px; background: #1f1f1f; padding: 14px;
+      display: block; position: sticky; top: 12px;
+      border: 1px solid #333; border-radius: 12px; background: #1f1f1f; padding: 16px;
     }
     #backBtn { display: none; }             /* breadcrumb replaces the back arrow */
-    .crumbs { display: flex; margin-bottom: 10px; }
-    .game-info .title { font-size: 1.12rem; margin-bottom: 10px; }
-    .players {
-      gap: 7px; font-size: 0.85rem; padding: 8px 0;
-      border-top: 1px solid #2d2d2d; border-bottom: 1px solid #2d2d2d;
+    .crumbs { display: flex; margin-bottom: 12px; }
+    .game-info .title {
+      font-size: 1.2rem; line-height: 1.35; white-space: normal; margin-bottom: 2px;
     }
-    .p-res {
-      background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 6px;
-      padding: 1px 7px; font-size: 0.78rem;
+    .players { display: none; }             /* the full header card covers it */
+    .gi-full {
+      display: grid; grid-template-columns: auto 1fr; gap: 7px 12px;
+      margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #2d2d2d;
     }
-    #gameMeta { display: block; margin-top: 8px; }
-    .info-fen { width: 100%; padding: 9px 10px; margin-top: 12px; }
+    .gi-k { color: #777; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; padding-top: 3px; white-space: nowrap; }
+    .gi-v { color: #ddd; font-size: 0.95rem; line-height: 1.4; word-break: break-word; }
+    .gi-res { color: #c8825f; font-weight: 600; font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; }
+    .info-fen { width: 100%; padding: 9px 10px; margin-top: 14px; }
     .fen-label { display: inline; }
-    .browse-right { align-self: start; position: sticky; top: 12px; margin-top: 0; }
+    .browse-right {
+      position: sticky; top: 12px; margin-top: 0;
+      max-height: calc(100dvh - 24px); overflow-y: auto;
+    }
     .bbar { display: none; }                /* the vertical menu replaces it */
     .bmenu { display: flex; }
     #navEngine { display: none; }           /* engine lives in the menu on desktop */
-    .board-row { max-width: min(100%, calc(100dvh - 150px)); margin-left: auto; margin-right: auto; }
+    /* board as large as the column AND the viewport allow — the nav row below
+       it always stays on screen; only ~110px is reserved for it + chrome */
+    .board-row { max-width: min(100%, calc(100dvh - 110px)); margin-left: auto; margin-right: auto; }
     .moves-strip.open .moves-scroll { max-height: 46vh; max-height: 46dvh; }
   }
 
@@ -4210,7 +4216,8 @@ class Chess {
             <span class="p-res" id="plResult"></span>
             <span class="p-name p-b" id="plBlack"></span><span class="p-side" aria-hidden="true">&#9818;</span>
           </div>
-          <div class="mini" id="gameMeta"></div>
+          <!-- desktop: full PGN header card — nothing truncated, screenshot/share friendly -->
+          <dl class="gi-full" id="giFull"></dl>
         </div>
         <button class="info-fen" id="bposBtn" onclick="copyCurrentFen()" aria-label="copy FEN" title="Copy FEN">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="fen-label">Copy FEN</span>
@@ -4259,9 +4266,9 @@ class Chess {
 
       <!-- RIGHT: engine lines (empty until the engine is on) + move list -->
       <aside class="browse-right">
-        <div class="engine-panel" id="enginePanel" hidden>
+        <div class="engine-panel" id="enginePanel">
           <div class="ep-head"><span class="ep-label">Engine</span><span class="ep-score" id="evalNum"></span></div>
-          <div class="ep-status" id="engineStatus"></div>
+          <div class="ep-status" id="engineStatus">engine off</div>
           <div class="ep-lines" id="evalText"></div>
         </div>
 
@@ -4471,8 +4478,13 @@ class Chess {
 // remembers the last mode choice (pick-a-side is the only tap); desktop mid
 // column vertically centred; game-info card redesigned (players row with
 // result, event/date/ECO meta, labelled Copy FEN button).
+// v2.12 = left panel rebuilt as a full game-record card (all PGN headers,
+// nothing truncated, 320px column); board sized by viewport again (only ~110px
+// reserved — it fills the column/height like before instead of shrinking);
+// all three desktop columns vertically centred; engine box is a permanent
+// fixture (shows "engine off" when idle) with the move list under it.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.11';
+const SOLCHESS_VERSION = 'v2.12';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -5824,12 +5836,36 @@ function startBrowse(g, side) {
   el('plWhite').textContent = h.White || 'White';
   el('plBlack').textContent = h.Black || 'Black';
   el('plResult').textContent = tree.result && tree.result !== '*' ? tree.result : '';
-  const metaBits = [];
-  if (h.Event && h.Event !== '?') metaBits.push(h.Event);
-  if (h.Date && !h.Date.startsWith('?')) metaBits.push(h.Date);
-  if (h.ECO && h.ECO !== '?') metaBits.push(h.ECO);
-  el('gameMeta').textContent = metaBits.join(' \u00b7 ');
+  // Desktop info card: the FULL PGN header set — nothing truncated, so the
+  // card reads as a standalone game record (screenshot/share friendly).
+  const gi = el('giFull');
+  gi.replaceChildren();
+  const valid = (v) => v && !/^[?\-]+$/.test(String(v).trim());
+  const elo = (name, e) => (e && /^\d+$/.test(e)) ? `${name} (${e})` : name;
+  const kv = (k, v, cls) => {
+    if (!valid(v)) return;
+    const dt = document.createElement('dt');
+    dt.className = 'gi-k'; dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.className = 'gi-v' + (cls ? ' ' + cls : ''); dd.textContent = v;
+    gi.appendChild(dt); gi.appendChild(dd);
+  };
+  kv('White', elo(valid(h.White) ? h.White : '', h.WhiteElo));
+  kv('Black', elo(valid(h.Black) ? h.Black : '', h.BlackElo));
+  kv('Result', tree.result !== '*' ? tree.result : '', 'gi-res');
+  kv('Event', h.Event);
+  kv('Site', h.Site);
+  // '1959.??.??' → '1959' (unknown month/day add nothing)
+  kv('Date', valid(h.Date) ? h.Date.replace(/^(\d{4})\.\?\?\.\?\?$/, '$1') : '');
+  kv('Round', h.Round);
+  kv('ECO', h.ECO);
   el('crumbColl').textContent = state.currentCollectionName || 'Games';
+  // The engine box is permanent now — clear any stale lines/score from a
+  // previous session so it opens empty (status reflects the toggle state).
+  el('evalText').replaceChildren();
+  el('evalNum').textContent = '';
+  SF.lineScores = {};
+  if (!SF.on) setEvalText('engine off');
   el('browseMovesStrip').classList.remove('open');
   el('bmCaret').textContent = '\u25BC show';
   renderThemeBtn();
@@ -6426,12 +6462,13 @@ function toggleEngine() {
     clearTimeout(SF.bootTimer);
     if (SF.worker) { try { SF.worker.terminate(); } catch { /* done */ } SF.worker = null; }
     SF.ready = false; SF.starting = false;
-    el('enginePanel').hidden = true;
+    el('enginePanel').classList.remove('live');   // panel itself never hides
     el('evalBarV').hidden = true;
+    setEvalText('engine off');
     return;
   }
   SF.on = true;
-  el('enginePanel').hidden = false;
+  el('enginePanel').classList.add('live');
   el('evalBarV').hidden = false;
   setEvalText('loading engine\u2026');
   SF.ensure();
