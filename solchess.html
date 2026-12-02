@@ -4511,8 +4511,11 @@ class Chess {
 // side-menu trim to 16/36px so the board keeps the width.
 // v2.14 = side menu vertically centred against the board; eval score also
 // shown at the bottom edge of the vertical bar (dark pill, fill-safe).
+// v2.15 = browse move list lists the FULL mainline (plus inline alternatives)
+// instead of truncating to the trail up to the current position; the current
+// node stays highlighted and auto-scrolled into view.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.14';
+const SOLCHESS_VERSION = 'v2.15';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -6163,16 +6166,22 @@ function syncModalAnn() {
   }
 }
 
-// ── Move list: progressive reveal — ONLY the current path is listed ──
-// The strip is an exploration trail: it starts empty and grows one ply per
-// forward step (opening a past move truncates it). Alternatives at the
-// current position live in the chip row under the nav, not here.
+// ── Move list: full game listing ──
+// The strip shows the whole mainline (with inline alternatives), not just the
+// trail up to the current position. The current node stays highlighted and is
+// auto-scrolled into view.
 const QUAL_CLASS = { '!': 'good', '!!': 'brill', '?': 'mist', '??': 'blund', '!?': 'inacc', '?!': 'interest' };
 function renderBrowseMoves() {
   const wrap = el('bmList');
   wrap.replaceChildren();
   const escH = (s) => String(s).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
-  const path = state.browse.path;           // [root, ...revealed plies]
+  // Full mainline from root to the end (children[0] chain): show every move,
+  // not just the trail up to the current position.
+  const path = (() => {
+    const p = [];
+    for (let x = state.browse.root; x; x = x.children[0] ?? null) p.push(x);
+    return p;
+  })();
   const cur = bNode();
   let curEl = null;                         // current-move cell (for auto-scroll)
 
