@@ -225,7 +225,13 @@
     width: 100%; display: block; border-radius: 6px;
     touch-action: manipulation; -webkit-user-select: none; user-select: none;
   }
-  .bnav { display: flex; gap: 6px; margin-top: 10px; flex: 0 0 auto; justify-content: center; }
+  /* Nav row: phones pin ⏮/⏭ to the far edges (they sit right next to
+     prev/next otherwise — easy to fat-finger); wider screens keep a centred
+     group with a comfortable gap instead of glued-to-edge buttons. */
+  .bnav { display: flex; gap: 6px; margin-top: 10px; flex: 0 0 auto; justify-content: space-between; }
+  @media (min-width: 641px) {
+    .bnav { justify-content: center; gap: 12px; max-width: 460px; margin-left: auto; margin-right: auto; }
+  }
   .nbtn {
     flex: 0 0 auto; width: 44px; min-height: 44px; background: #2a2a2a; color: #ccc; border: 1px solid #444;
     border-radius: 10px; cursor: pointer; font-family: inherit;
@@ -263,9 +269,6 @@
   .vchips .vchip:hover { background: #383838; }
   .vchips .vchip:active { background: #444; }
   .vchips .vchip.main { border-color: #6a5a3a; color: #d8c8b0; }   /* mainline continuation */
-  .title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 38px; flex: 0 0 auto; }
-  .title-block { min-width: 0; }
-  .title-row .title { display: block; font-size: 1rem; color: #ddd; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tool-btn {
     display: inline-flex; align-items: center; justify-content: center;
     width: 38px; height: 36px; padding: 0; flex: 0 0 auto;
@@ -276,13 +279,83 @@
   }
   .tool-btn:hover { background: #383838; }
   .tool-btn:active { background: #444; }
-  .evalwrap { margin-bottom: 6px; flex: 0 0 auto; }
-  .evalbar { height: 10px; background: #161616; border: 1px solid #333; border-radius: 5px; overflow: hidden; }
-  .evalfill { height: 100%; background: #e6d8c8; width: 50%; transition: width 0.25s; }
-  .evaltext {
-    font-size: 0.78rem; color: #999; text-align: center; margin-top: 3px;
-    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; min-height: 1em;
+  /* ── browse 3-panel layout: one DOM, two arrangements ──
+     Mobile: everything stacks (title row → board → nav → engine panel →
+     moves → bottom toolbar). ≥1000px: grid of info | board+menu | panels. */
+  .browse-grid { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .board-row { display: flex; align-items: stretch; gap: 6px; flex: 0 0 auto; margin-bottom: 8px; }
+  .board-row .bboard { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+
+  /* vertical eval bar (engine on): lichess-style, attached to the board's
+     left edge; white's win-probability fills from the bottom */
+  .evalbar-v {
+    position: relative; flex: 0 0 18px; width: 18px; border-radius: 4px;
+    background: #161616; border: 1px solid #333; overflow: hidden;
   }
+  .evalbar-v[hidden] { display: none; }
+  .evalfill-v {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 50%;
+    background: #e6d8c8; transition: height 0.25s;
+  }
+
+  /* vertical menu stuck to the board's right edge (desktop; the mobile bottom
+     toolbar .bbar carries the same five buttons) */
+  .bmenu { display: none; flex-direction: column; gap: 6px; flex: 0 0 auto; }
+  .bmenu .bbtn { width: 40px; min-height: 40px; }
+
+  .browse-left { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 38px; flex: 0 0 auto; }
+  .crumbs { display: none; align-items: center; gap: 2px; min-width: 0; }
+  .crumb {
+    background: none; border: 0; padding: 2px 4px; color: #999; font-size: 0.85rem;
+    cursor: pointer; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .crumb:hover { color: #ddd; text-decoration: underline; }
+  .crumb-sep { color: #555; flex: 0 0 auto; }
+  .game-info { min-width: 0; }
+  .game-info .title { display: block; font-size: 1rem; color: #ddd; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .browse-right { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; flex: 0 0 auto; }
+  .engine-panel { border: 1px solid #333; border-radius: 10px; background: #202020; overflow: hidden; flex: 0 0 auto; }
+  .ep-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; background: #232323;
+  }
+  .ep-head .ep-label { color: #888; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ep-score {
+    color: #c8825f; font-size: 0.8rem; font-weight: 600; min-height: 1em;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+  }
+  .ep-status {
+    padding: 4px 10px 6px; color: #999; font-size: 0.78rem; min-height: 1em;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+  }
+  .ep-status:empty { display: none; }
+  .ep-lines { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 8px; max-height: 34vh; max-height: 34dvh; overflow-y: auto; }
+  .ep-lines:empty { display: none; }
+
+  /* desktop: three panels */
+  @media (min-width: 1000px) {
+    .app.browsing { max-width: 1500px; }
+    .browse-grid {
+      display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px;
+      gap: 16px; align-items: start; flex: 1 1 auto; min-height: 0;
+    }
+    .browse-left {
+      display: block; position: sticky; top: 12px;
+      border: 1px solid #333; border-radius: 10px; background: #202020; padding: 10px 12px;
+    }
+    #backBtn { display: none; }             /* breadcrumb replaces the back arrow */
+    .browse-left .spacer { display: none; }
+    .crumbs { display: flex; margin-bottom: 8px; }
+    .browse-right { position: sticky; top: 12px; margin-top: 0; }
+    .bbar { display: none; }                /* the vertical menu replaces it */
+    .bmenu { display: flex; }
+    #navEngine { display: none; }           /* engine lives in the menu on desktop */
+    .board-row { max-width: min(100%, calc(100dvh - 160px)); margin-left: auto; margin-right: auto; }
+    .moves-strip.open .moves-scroll { max-height: 46vh; max-height: 46dvh; }
+  }
+
   .evline {
     display: block; width: 100%; margin: 3px 0 0; padding: 5px 10px; min-height: 34px;
     background: #2d2d2d; color: #bbb; border: 1px solid #3d3d3d; border-radius: 6px;
@@ -4064,57 +4137,96 @@ class Chess {
     <div class="credit">Pieces: Wikimedia Commons (Cburnett &amp; Rfc1394) &mdash; CC BY-SA 3.0 via cm-chessboard. PGN replay: chess.js (MIT).</div>
   </section>
 
-  <!-- VIEW 4: BROWSE (full-variation tree reader + authoring + engine) -->
+  <!-- VIEW 4: BROWSE (full-variation tree reader + authoring + engine)
+       One DOM, two arrangements: mobile stacks everything (title row → board
+       → nav → engine panel → moves → bottom toolbar); ≥1000px grids it into
+       info | board+side-menu | engine+moves panels. -->
   <section class="view" id="view-browse" hidden>
-    <!-- title row: lichess-style single back arrow — no toolbar -->
-    <div class="title-row">
-      <button class="tool-btn" id="backBtn" onclick="backToGames()" aria-label="back to games" title="Back to games">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
-      </button>
-      <div class="title-block">
-        <span class="title" id="browseTitle"></span>
-        <div class="mini" id="browsePlayers"></div>
-      </div>
-      <span class="spacer"></span>
-      <button class="tool-btn" id="bposBtn" onclick="copyCurrentFen()" aria-label="copy FEN" title="Copy FEN">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
-      </button>
-    </div>
+    <div class="browse-grid">
 
-    <div class="bboard" id="browseBoard"></div>
+      <!-- LEFT: back navigation + game info (side widget on desktop, title row on mobile) -->
+      <aside class="browse-left">
+        <button class="tool-btn" id="backBtn" onclick="backToGames()" aria-label="back to games" title="Back to games">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <nav class="crumbs" aria-label="location">
+          <button class="crumb" onclick="show('view-collections')">Collections</button>
+          <span class="crumb-sep" aria-hidden="true">&rsaquo;</span>
+          <button class="crumb" id="crumbColl" onclick="show('view-games')"></button>
+        </nav>
+        <div class="game-info">
+          <span class="title" id="browseTitle"></span>
+          <div class="mini" id="browsePlayers"></div>
+        </div>
+        <span class="spacer"></span>
+        <button class="tool-btn" id="bposBtn" onclick="copyCurrentFen()" aria-label="copy FEN" title="Copy FEN">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        </button>
+      </aside>
 
-    <div class="moveline" id="moveLine"></div>
-    <div class="bc-pre" id="bcPre" hidden></div>
+      <!-- MID: vertical eval bar + board + side menu, then move line + nav -->
+      <main class="browse-mid">
+        <div class="board-row">
+          <div class="evalbar-v" id="evalBarV" hidden title="engine evaluation">
+            <div class="evalfill-v" id="evalFill"></div>
+          </div>
+          <div class="bboard" id="browseBoard"></div>
+          <nav class="bmenu" aria-label="board menu">
+            <button class="bbtn theme-btn" id="themeBtnMenu" onclick="cycleTheme()" aria-label="board colour theme" title="Board theme"></button>
+            <button class="bbtn" id="flipBtnMenu" onclick="bFlip()" aria-label="flip board" title="Flip board">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
+            </button>
+            <button class="bbtn engine-btn" id="menuEngine" onclick="engineTap()" onpointerdown="navEngineDown()" onpointerup="navEngineUp()" onpointerleave="navEngineUp()" onpointercancel="navEngineUp()" oncontextmenu="return false" aria-label="toggle engine, hold for options" title="Stockfish (hold for options)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
+            </button>
+            <button class="bbtn" id="commentBtnMenu" onclick="openCommentModal()" aria-label="annotation" title="Annotation">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button class="bbtn" id="shareBtnMenu" onclick="shareBrowse()" aria-label="share PGN" title="Share PGN">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></svg>
+            </button>
+          </nav>
+        </div>
 
-    <div class="evalwrap" id="evalWrap" hidden>
-      <div class="evalbar"><div class="evalfill" id="evalFill"></div></div>
-      <div class="evaltext" id="evalText"></div>
-    </div>
+        <div class="moveline" id="moveLine"></div>
+        <div class="bc-pre" id="bcPre" hidden></div>
 
-    <div class="bnav">
-      <button class="nbtn" id="navFirst" onclick="bNav('first')" aria-label="first move" title="First move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M19 5.5 19 18.5 9 12Z"/><rect x="5" y="5" width="2.5" height="14" rx="1.25"/></svg></button>
-      <button class="nbtn" id="navPrev" onclick="bNav('prev')" aria-label="previous move" title="Previous move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17 5.5 17 18.5 7 12Z"/></svg></button>
-      <button class="nbtn" id="navEngine" onclick="engineTap()" onpointerdown="navEngineDown()" onpointerup="navEngineUp()" onpointerleave="navEngineUp()" onpointercancel="navEngineUp()" oncontextmenu="return false" aria-label="toggle engine, hold for options" title="Stockfish (hold for options)">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
-      </button>
-      <button class="nbtn" id="navNext" onclick="bNav('next')" aria-label="next move" title="Next move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 5.5 7 18.5 17 12Z"/></svg></button>
-      <button class="nbtn" id="navLast" onclick="bNav('last')" aria-label="last move" title="Last move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M5 5.5 5 18.5 15 12Z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1.25"/></svg></button>
-    </div>
+        <div class="bnav">
+          <button class="nbtn" id="navFirst" onclick="bNav('first')" aria-label="first move" title="First move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M19 5.5 19 18.5 9 12Z"/><rect x="5" y="5" width="2.5" height="14" rx="1.25"/></svg></button>
+          <button class="nbtn" id="navPrev" onclick="bNav('prev')" aria-label="previous move" title="Previous move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17 5.5 17 18.5 7 12Z"/></svg></button>
+          <button class="nbtn engine-btn" id="navEngine" onclick="engineTap()" onpointerdown="navEngineDown()" onpointerup="navEngineUp()" onpointerleave="navEngineUp()" onpointercancel="navEngineUp()" oncontextmenu="return false" aria-label="toggle engine, hold for options" title="Stockfish (hold for options)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
+          </button>
+          <button class="nbtn" id="navNext" onclick="bNav('next')" aria-label="next move" title="Next move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 5.5 7 18.5 17 12Z"/></svg></button>
+          <button class="nbtn" id="navLast" onclick="bNav('last')" aria-label="last move" title="Last move"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M5 5.5 5 18.5 15 12Z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1.25"/></svg></button>
+        </div>
 
-    <div class="vchips" id="vChips" hidden></div>
+        <div class="vchips" id="vChips" hidden></div>
+      </main>
 
-    <div class="moves-strip" id="browseMovesStrip">
-      <div class="moves-head" onclick="toggleBrowseMoves()">
-        <span class="h">Moves</span>
-        <span class="caret" id="bmCaret">&#9660; show</span>
-      </div>
-      <div class="moves-scroll" id="bmScroll">
-        <div class="bm-pairs" id="bmList"></div>
-      </div>
+      <!-- RIGHT: engine lines (empty until the engine is on) + move list -->
+      <aside class="browse-right">
+        <div class="engine-panel" id="enginePanel" hidden>
+          <div class="ep-head"><span class="ep-label">Engine</span><span class="ep-score" id="evalNum"></span></div>
+          <div class="ep-status" id="engineStatus"></div>
+          <div class="ep-lines" id="evalText"></div>
+        </div>
+
+        <div class="moves-strip" id="browseMovesStrip">
+          <div class="moves-head" onclick="toggleBrowseMoves()">
+            <span class="h">Moves</span>
+            <span class="caret" id="bmCaret">&#9660; show</span>
+          </div>
+          <div class="moves-scroll" id="bmScroll">
+            <div class="bm-pairs" id="bmList"></div>
+          </div>
+        </div>
+      </aside>
+
     </div>
 
     <div class="bbar">
-      <button class="bbtn" id="themeBtn" onclick="cycleTheme()" aria-label="board colour theme" title="Board theme"></button>
+      <button class="bbtn theme-btn" id="themeBtn" onclick="cycleTheme()" aria-label="board colour theme" title="Board theme"></button>
       <button class="bbtn" id="flipBtn" onclick="bFlip()" aria-label="flip board" title="Flip board">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
       </button>
@@ -4153,7 +4265,7 @@ class Chess {
   <div class="side-title" id="sideGameTitle"></div>
   <div class="mode-row">
     <button class="mode-btn" id="modeGtm" onclick="pickMode('gtm')"><span class="m-ico">&#10067;</span><span class="m-lbl">Guess the Move</span></button>
-    <button class="mode-btn" id="modeBrowse" onclick="pickMode('browse')"><span class="m-ico">&#128214;</span><span class="m-lbl">Browse &amp; Study</span></button>
+    <button class="mode-btn" id="modeBrowse" onclick="pickMode('browse')"><span class="m-ico">&#128214;</span><span class="m-lbl">Browse mode</span></button>
   </div>
   <div class="side-actions">
     <button class="side-btn white" id="sideWhiteBtn" onclick="chooseSide('white')">&#9812; White</button>
@@ -4304,8 +4416,13 @@ class Chess {
 // app excludes /analysis from its app links); engine lines show the FULL
 // principal variation (one stacked line per MultiPV result, tap plays the
 // first move) instead of single-move chips.
+// v2.10 = browse view restructure: desktop 3-panel grid (game info + breadcrumb
+// | board with vertical eval bar + side menu | engine lines + move list);
+// phone nav row spreads first/last to the edges (no more fat-fingering ⏭ for
+// →); engine moves out of the nav row into the desktop side menu; "Browse &
+// Study" renamed to "Browse mode".
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.9';
+const SOLCHESS_VERSION = 'v2.10';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4416,6 +4533,9 @@ const el = (id) => document.getElementById(id);
 // ── View switching ──
 function show(id) {
   for (const v of document.querySelectorAll('.view')) v.hidden = (v.id !== id);
+  // The browse view grids into three panels on wide screens — flag it so .app
+  // may widen (other views keep their narrow column even mid-session).
+  document.querySelector('.app').classList.toggle('browsing', id === 'view-browse');
   if (id === 'view-collections') loadCollections();   // re-check remote on every visit
 }
 
@@ -5461,7 +5581,9 @@ function themeSwatchSVG() {
     + `<rect width="10" height="10" fill="${th.light}"/><rect x="10" y="10" width="10" height="10" fill="${th.light}"/>`
     + `<rect x="10" width="10" height="10" fill="${th.dark}"/><rect y="10" width="10" height="10" fill="${th.dark}"/></svg>`;
 }
-function renderThemeBtn() { const b = el('themeBtn'); if (b) b.innerHTML = themeSwatchSVG(); }
+function renderThemeBtn() {
+  for (const b of document.querySelectorAll('.theme-btn')) b.innerHTML = themeSwatchSVG();
+}
 
 // ── Full-variation PGN parse (tree with per-node FENs) ──
 // Best-effort like the mainline parser: an illegal SAN stops that line
@@ -5646,6 +5768,7 @@ function startBrowse(g, side) {
   if (h.White || h.Black) parts.push(`${h.White || '?'} vs ${h.Black || '?'}`);
   if (tree.result !== '*') parts.push(tree.result);
   el('browsePlayers').textContent = parts.join('  \u00b7  ');
+  el('crumbColl').textContent = state.currentCollectionName || 'Games';
   el('browseMovesStrip').classList.remove('open');
   el('bmCaret').textContent = '\u25BC show';
   renderThemeBtn();
@@ -6117,8 +6240,7 @@ const SF = {
     this.starting = false;
     if (this.worker) { try { this.worker.terminate(); } catch { /* done */ } this.worker = null; }
     this.on = false;
-    const btn = el('navEngine');
-    if (btn) btn.classList.remove('on');
+    for (const b of document.querySelectorAll('.engine-btn')) b.classList.remove('on');
     setEvalText(msg || 'engine unavailable (offline?)');
   },
   onMsg(line) {
@@ -6200,7 +6322,10 @@ const SF = {
       e.appendChild(b);
     }
     const top = this.lineScores[1];
-    if (top) el('evalFill').style.width = this.barPct(top) + '%';
+    const fill = el('evalFill');   // vertical bar: white's win probability
+    if (fill) fill.style.height = top ? this.barPct(top) + '%' : '50%';
+    const num = el('evalNum');
+    if (num) num.textContent = top ? this.scoreStr(top) : '';
   },
   playLine(i) {
     const s = this.lineScores[i];
@@ -6232,21 +6357,21 @@ const SF = {
     if (this.worker && this.searching) { this.pending = false; this.worker.postMessage('stop'); }
   },
 };
-function setEvalText(t) { const e = el('evalText'); if (e) e.textContent = t; }
+function setEvalText(t) { const e = el('engineStatus'); if (e) e.textContent = t; }
 function toggleEngine() {
-  const btn = el('navEngine');
+  for (const b of document.querySelectorAll('.engine-btn')) b.classList.toggle('on', !SF.on);
   if (SF.on) {
     SF.on = false; SF.pause();
     clearTimeout(SF.bootTimer);
     if (SF.worker) { try { SF.worker.terminate(); } catch { /* done */ } SF.worker = null; }
     SF.ready = false; SF.starting = false;
-    el('evalWrap').hidden = true;
-    btn.classList.remove('on');
+    el('enginePanel').hidden = true;
+    el('evalBarV').hidden = true;
     return;
   }
   SF.on = true;
-  btn.classList.add('on');
-  el('evalWrap').hidden = false;
+  el('enginePanel').hidden = false;
+  el('evalBarV').hidden = false;
   setEvalText('loading engine\u2026');
   SF.ensure();
 }
