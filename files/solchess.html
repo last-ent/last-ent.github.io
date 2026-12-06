@@ -54,6 +54,10 @@
   .card:active { transform: scale(0.99); }
   .card .c-title { color: #ddd; font-size: 1.02rem; font-weight: 600; }
   .card .c-meta { color: #777; font-size: 0.8rem; }
+  /* Spec 023: link card to the Lichess PGN Study Grader + section divider */
+  a.grader-link { text-decoration: none; color: inherit; border-color: #4a3a2e; }
+  a.grader-link .c-title { color: #e0ccc4; }
+  .coll-divider { border: 0; border-top: 1px solid #2d2d2d; margin: 16px 0 14px; }
   .g-row {
     display: flex; align-items: center; gap: 10px; background: #242424; border: 1px solid #333;
     border-radius: 10px; padding: 11px 14px; cursor: pointer; min-height: 54px;
@@ -4107,6 +4111,11 @@ class Chess {
   <!-- VIEW 1: COLLECTIONS -->
   <section class="view" id="view-collections">
     <h1>Solitaire Chess</h1>
+    <a class="card grader-link" href="grader/">
+      <div class="c-title">Lichess PGN Study Grader</div>
+      <div class="c-meta">Stockfish post-mortem grader for annotated Lichess studies</div>
+    </a>
+    <hr class="coll-divider">
     <div class="sub" id="collSub">collections/ &middot; one .pgn or &#128274; .pgn.enc file = one collection</div>
     <div class="card-list" id="collList"></div>
     <div class="empty" id="collEmpty" hidden>No collections found.<br>
