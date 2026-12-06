@@ -7,7 +7,7 @@
                         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
  <url>
   <loc>https://last-ent.com/</loc>
-  <lastmod>2026-11-09T19:59:00Z</lastmod>
+  <lastmod>2026-12-06T20:41:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/2019/</loc>
@@ -88,6 +88,10 @@
  <url>
   <loc>https://last-ent.com/categories/type-driven-development/</loc>
   <lastmod>2026-11-05T18:41:00Z</lastmod>
+ </url>
+ <url>
+  <loc>https://last-ent.com/grader/</loc>
+  <lastmod>2026-12-06T20:41:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/index-1.html</loc>
@@ -175,7 +179,7 @@
  </url>
  <url>
   <loc>https://last-ent.com/solchess.html</loc>
-  <lastmod>2026-12-02T16:30:00Z</lastmod>
+  <lastmod>2026-12-06T20:41:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/solitaire-chess.html</loc>

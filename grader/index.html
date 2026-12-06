@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lichess PGN Study Grader</title>
+  <link rel="stylesheet" href="./assets/cm-chessboard/chessboard.css">
+  <script type="module" crossorigin src="./assets/index-C6E4IvZq.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-PT1EHVXq.css">
+</head>
+<body>
+  <header class="app-head">
+    <h1>Lichess PGN Study Grader</h1>
+    <p class="sub">Paste or upload a game — Stockfish grades your annotations, candidates and diagnostics in the browser.</p>
+  </header>
+
+  <main>
+    <!-- Input (in-flow on the home screen; becomes a fixed modal when re-opened from the report) -->
+    <div id="inputModal">
+    <section id="inputCard" class="card">
+      <button id="inputClose" class="ghost modal-close" title="Close">&times;</button>
+      <div id="inputBody">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="lichess" role="tab">Lichess</button>
+        <button class="tab" data-tab="paste" role="tab">Paste PGN</button>
+        <button class="tab" data-tab="upload" role="tab">Upload .pgn</button>
+      </div>
+      <div class="row grade-row" id="gradeRow">
+        <button id="gradeBtn" class="primary">Grade game</button>
+        <span id="engineStatus" class="status">Engine starting…</span>
+      </div>
+      <div class="row engine-settings">
+        <label>Parallel engines <input id="workersInput" type="number" min="1" max="8" step="1"></label>
+        <label>Hash each (MB) <input id="hashInput" type="number" min="32" max="1024" step="16"></label>
+        <span id="memInfo" class="status"></span>
+      </div>
+      <div class="row engine-settings own-game-row">
+        <label class="own-toggle"><input id="ownGameToggle" type="checkbox"> This is my game</label>
+        <label class="own-side">I play
+          <select id="ownSide" disabled>
+            <option value="">Choose a side…</option>
+            <option value="w">White</option>
+            <option value="b">Black</option>
+          </select>
+        </label>
+        <span class="status">Every move you played from move 2 is graded as C1.</span>
+      </div>
+      <p id="inputError" class="error" hidden></p>
+      <div id="tabLichess" class="tab-body">
+        <div id="lichessSignedOut">
+          <p class="status">Sign in with Lichess to browse your studies and load a chapter. Or use the Paste / Upload tabs.</p>
+          <div class="row">
+            <button id="lichessLogin" class="primary">Sign in with Lichess</button>
+          </div>
+        </div>
+        <div id="lichessSignedIn" hidden>
+          <div class="lichess-user">
+            <span id="lichessUser" class="status"></span>
+            <button id="lichessLogout" class="link" type="button">Sign out</button>
+          </div>
+          <input id="studySearch" type="search" placeholder="Search your studies…" autocomplete="off">
+          <div id="lichessMain" class="lichess-main">
+            <div class="study-picker">
+              <section class="study-col">
+                <h3 id="studyLabel" class="study-label">Studies</h3>
+                <div id="studyList" class="study-list"></div>
+              </section>
+              <section class="study-col">
+                <h3 id="chapterLabel" class="study-label">Chapters</h3>
+                <div id="chapterList" class="chapter-list"></div>
+              </section>
+            </div>
+            <div id="chapterPreview" class="chapter-preview" hidden>
+              <div id="miniBoard" class="mini-board"></div>
+              <div class="mini-bar">
+                <button id="miniStart" class="ghost mini-btn" type="button" title="Jump to start">&#9198;</button>
+                <button id="miniPrev" class="ghost mini-btn" type="button" title="Previous move">&#9664;</button>
+                <button id="miniNext" class="ghost mini-btn" type="button" title="Next move">&#9654;</button>
+                <button id="miniEnd" class="ghost mini-btn" type="button" title="Jump to end">&#9197;</button>
+                <span id="miniInfo" class="status"></span>
+              </div>
+              <button id="lichessGradeBtn" class="primary" type="button" disabled>Grade game</button>
+            </div>
+          </div>
+          <p id="lichessStatus" class="status"></p>
+        </div>
+        <p id="lichessError" class="error" hidden></p>
+      </div>
+      <div id="tabPaste" class="tab-body" hidden>
+        <div class="pgn-toolbar"><button id="inputClear" class="link" type="button">Clear</button></div>
+        <textarea id="pgnInput" spellcheck="false" placeholder='[Event "My study"]
+[White "Me"]
+[Black "Opponent"]
+
+1. e4 e5 2. Nf3 $14 {good} (2. Bc4 $16 {Italian}) Nc6 *'></textarea>
+      </div>
+      <div id="tabUpload" class="tab-body" hidden>
+        <input id="pgnFile" type="file" accept=".pgn,application/x-chess-pgn">
+      </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- Progress (always a modal) -->
+    <div id="progressModal" class="modal-backdrop" hidden>
+    <section id="progressCard" class="card">
+      <h2>Grading…</h2>
+      <div class="bar"><div id="progressFill" class="fill"></div></div>
+      <p id="progressText" class="status"></p>
+      <button id="cancelBtn" class="ghost">Cancel</button>
+    </section>
+    </div>
+
+    <!-- Report -->
+    <section id="reportCard" hidden>
+      <aside id="reportDrawer" class="report-drawer" aria-label="Report summary">
+        <div class="drawer-head">
+          <h2 id="reportTitle"></h2>
+          <button id="drawerClose" class="ghost" title="Collapse the report panel">&times;</button>
+        </div>
+        <div id="summaryGrid" class="summary-grid"></div>
+        <div class="row">
+          <button id="copyMdBtn" class="ghost" title="Copy the whole report as Markdown">Copy Markdown</button>
+          <button id="downloadPgnBtn" class="ghost" title="Download the graded PGN (annotated by Solchess)">Download graded PGN</button>
+          <button id="saveStudyBtn" class="ghost" hidden title="Save a graded copy as a new chapter in the Lichess study">Save to Lichess</button>
+          <button id="regradeBtn" class="ghost" title="Re-run the engine, ignoring the cached report">Re-run analysis</button>
+        </div>
+        <p id="cacheNote" class="status" hidden></p>
+      </aside>
+      <div id="sideActions" class="side-actions">
+        <button id="drawerToggle" class="side-btn drawer-toggle" hidden title="Open the report summary panel"><span class="ico">&#9776;</span><span class="lbl">Report</span></button>
+        <button id="gradeFloatBtn" class="side-btn" title="Grade another game"><span class="ico">&#9998;</span><span class="lbl">Grade</span></button>
+        <button id="copyPgnFloatBtn" class="side-btn" title="Copy the pasted PGN"><span class="ico">&#10697;</span><span class="lbl">Copy PGN</span></button>
+        <button id="settingsFloatBtn" class="side-btn" title="Settings"><span class="ico">&#9881;</span><span class="lbl">Settings</span></button>
+        <div id="settingsMenu" class="settings-menu" hidden>
+          <label><input id="showPreviewToggle" type="checkbox"> Show annotation preview</label>
+        </div>
+      </div>
+      <div id="bottomActions" class="bottom-actions">
+        <button id="xrayFloatBtn" class="side-btn" title="Show the X-Ray (computed on demand if needed)"><span class="ico">&#9678;</span><span class="lbl">X-Ray</span></button>
+        <button id="tickerFloatBtn" class="side-btn" title="Show the evaluation ticker"><span id="tickerIcon" class="ico">&#128200;</span><span class="lbl">Ticker</span></button>
+      </div>
+      <div class="report-main">
+        <div class="report-body">
+          <div id="moveRailCol" class="card move-rail-col">
+            <div id="gameInfo" class="game-info"></div>
+            <div id="moveRail" class="move-rail" title="The whole game — click a move to jump there"></div>
+          </div>
+          <div id="boardCol" class="card board-col">
+            <div id="pnameTop" class="pname top"></div>
+            <div id="board"></div>
+            <div id="pnameBottom" class="pname bottom"></div>
+            <div id="gameBar" class="game-bar"></div>
+            <div id="scrubInfo" class="status"></div>
+          </div>
+          <div id="cardsCol" class="cards-col">
+            <div id="boardResizer" class="board-resizer" title="Drag to resize the board"></div>
+            <div id="topBlock" class="top-block">
+              <div id="cardsTabs" class="cards-tabs" role="tablist" hidden>
+                <button class="ctab active" data-ctab="card" type="button" title="The annotation card for the current move">Annotation</button>
+                <button id="previewTab" class="ctab" data-ctab="preview" type="button" title="All annotated decisions — click to jump">Preview</button>
+              </div>
+              <div id="detailCard" class="card detail-card">
+                <div id="decisionContent"></div>
+              </div>
+              <div id="previewList" class="card preview-list" hidden title="All annotated decisions — click to jump"></div>
+            </div>
+            <div id="cardsResizer" class="cards-resizer" title="Drag to resize the annotation card and the X-Ray"></div>
+            <div id="xrayCard" class="card xray-card">
+              <div id="xrayContent"></div>
+            </div>
+            <div id="tickerCard" class="card ticker-card" hidden>
+              <div class="ticker-head">
+                <span class="ticker-title">Evaluation ticker</span>
+                <div class="ticker-legend">
+                  <button class="tleg on" data-series="eval" type="button" title="Engine evaluation, White POV">Eval</button>
+                  <button class="tleg on" data-series="material" type="button" title="Material balance, White POV (♙ = material)">♙</button>
+                </div>
+              </div>
+              <div id="tickerChart" class="ticker-chart"></div>
+              <p class="ticker-caption">White POV · <span class="tick-mark">●</span> decision · <span class="tick-mark tp">◆</span> turning point · click to jump</p>
+              <div id="tickerTip" class="ticker-tip" hidden></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>
