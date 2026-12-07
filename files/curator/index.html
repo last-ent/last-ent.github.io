@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lichess Curator</title>
+  <script type="module" crossorigin src="./assets/index-D8QF9JSn.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BdgNgYHj.css">
+</head>
+<body>
+  <header class="head">
+    <h1>Lichess Curator</h1>
+    <p class="sub">Harvest the positions you tagged in a study, auto-detect the refutations and misevaluations you missed, curate them into per-type collections.</p>
+  </header>
+
+  <main>
+    <!-- Auth -->
+    <section class="card" id="authCard">
+      <div id="signedOut">
+        <p class="muted">Sign in with Lichess to read your studies and push curated chapters back.</p>
+        <button id="loginBtn" class="primary">Sign in with Lichess</button>
+      </div>
+      <div id="signedIn" hidden>
+        <div class="row">
+          <span id="userName" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="logoutBtn" class="link">Sign out</button>
+        </div>
+      </div>
+      <p id="authError" class="error" hidden></p>
+    </section>
+
+    <!-- Study + chapter selection -->
+    <section class="card" id="pickerCard" hidden>
+      <div class="tabs">
+        <button class="tab active" data-tab="studies">Studies</button>
+      </div>
+      <div class="row">
+        <input id="studySearch" type="search" placeholder="Search your studies…" autocomplete="off">
+      </div>
+      <div class="two-col">
+        <div class="col">
+          <h3 id="studyLabel">Studies</h3>
+          <div id="studyList" class="list"></div>
+        </div>
+        <div class="col">
+          <h3 id="chapterLabel">Chapters</h3>
+          <div id="chapterList" class="list chapters"></div>
+        </div>
+      </div>
+      <div class="row actions">
+        <label class="toggle"><input id="autoToggle" type="checkbox"> Auto-detect refutations &amp; misevaluations (Stockfish)</label>
+        <button id="scanBtn" class="primary" disabled>Scan selected chapters</button>
+      </div>
+      <p id="scanStatus" class="muted"></p>
+      <p id="pickerError" class="error" hidden></p>
+    </section>
+
+    <!-- Progress -->
+    <section class="card" id="progressCard" hidden>
+      <h2>Scanning…</h2>
+      <div class="bar"><div id="progressFill" class="fill"></div></div>
+      <p id="progressText" class="muted"></p>
+      <button id="cancelBtn" class="link">Cancel</button>
+    </section>
+
+    <!-- Review -->
+    <section class="card" id="reviewCard" hidden>
+      <div class="row">
+        <h2>Review</h2>
+        <span id="reviewCount" class="muted"></span>
+        <span class="spacer"></span>
+        <button id="acceptAllBtn" class="link">Accept all</button>
+        <button id="discardAllBtn" class="link">Discard all</button>
+      </div>
+      <div id="reviewList" class="review-list"></div>
+      <div class="row pager">
+        <button id="prevPage" class="ghost">&larr; Prev</button>
+        <span id="pageInfo" class="muted"></span>
+        <button id="nextPage" class="ghost">Next &rarr;</button>
+      </div>
+      <p class="hint">Accept / discard each card, or change its tag. Nothing is pushed until you press “Push to Lichess”.</p>
+    </section>
+
+    <!-- Destination + push -->
+    <section class="card" id="destCard" hidden>
+      <h2>Collections</h2>
+      <p class="muted">Choose where each accepted kind goes. A study holds at most 64 chapters. The choice is remembered per kind.</p>
+      <div id="destBlocks"></div>
+      <div class="row actions">
+        <button id="pushBtn" class="primary">Push to Lichess</button>
+        <span class="spacer"></span>
+        <span id="pushStatus" class="muted"></span>
+      </div>
+      <p id="pushError" class="error" hidden></p>
+    </section>
+  </main>
+
+</body>
+</html>
