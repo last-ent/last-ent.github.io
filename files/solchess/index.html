@@ -304,6 +304,14 @@
   }
   .timer-btn:hover { background: #3a3a3a; }
   .timer-btn:active { background: #454545; }
+  @media (max-width: 480px) {
+    /* keep the timer visible on narrow phones: drop the redundant side label
+       and tighten the chip so the back-bar fits without overflow */
+    .backbar #sideLabel { display: none; }
+    .timer { padding: 3px 4px 3px 8px; gap: 4px; }
+    .timer-time { font-size: 0.95rem; min-width: 2.8em; }
+    .timer-btn { width: 28px; height: 28px; }
+  }
   /* ── browse 3-panel layout: one DOM, two arrangements ──
      Mobile: everything stacks (title row → board → nav → engine panel →
      moves → bottom toolbar). ≥1000px: grid of info | board+menu | panels. */
