@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Curator</title>
-  <script type="module" crossorigin src="./assets/index-D8QF9JSn.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BdgNgYHj.css">
+  <script type="module" crossorigin src="./assets/index-HytIG4Ui.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DnwJ-aof.css">
 </head>
 <body>
   <header class="head">
@@ -32,11 +32,17 @@
 
     <!-- Study + chapter selection -->
     <section class="card" id="pickerCard" hidden>
+      <div id="pickerCollapsed" class="collapsed-bar" hidden>
+        <span id="pickerSummaryText" class="collapsed-summary"></span>
+        <span class="spacer"></span>
+        <button id="pickerExpandBtn" class="link" type="button">Change</button>
+      </div>
+      <div id="pickerBody">
       <div class="tabs">
         <button class="tab active" data-tab="studies">Studies</button>
       </div>
       <div class="row">
-        <input id="studySearch" type="search" placeholder="Search your studies…" autocomplete="off">
+        <input id="studySearch" class="search-strip" type="search" placeholder="Search your studies…" autocomplete="off">
       </div>
       <div class="two-col">
         <div class="col">
@@ -54,6 +60,7 @@
       </div>
       <p id="scanStatus" class="muted"></p>
       <p id="pickerError" class="error" hidden></p>
+      </div>
     </section>
 
     <!-- Progress -->
