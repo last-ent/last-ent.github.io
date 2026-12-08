@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lichess Collator</title>
+  <script type="module" crossorigin src="./assets/index-BP1BHZgZ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-SEPR8Ve_.css">
+</head>
+<body>
+  <header class="head">
+    <h1>Lichess Collator</h1>
+    <p class="sub">Turn handwritten game notes into a clean, Lichess-valid PGN — OCR via Gemini, then a deterministic collator that anchors your variations, candidates and evaluations onto the base game.</p>
+  </header>
+
+  <main>
+    <!-- 1 · Notes images + Gemini handoff -->
+    <section class="card" id="imagesCard">
+      <div class="row">
+        <h2>1 · Notes images</h2>
+        <span class="spacer"></span>
+        <button id="copyPrompt" class="ghost" type="button">Copy OCR prompt</button>
+        <button id="sendGemini" class="primary" type="button">Send to Gemini</button>
+      </div>
+      <p class="muted">Attach page photos/scans in reading order. On mobile this opens the Gemini app via the Share Sheet; on desktop we copy the prompt and open Gemini in a new tab.</p>
+      <input id="imageInput" type="file" accept="image/*" multiple>
+      <div id="thumbs" class="thumbs"><span class="empty">No images yet.</span></div>
+      <p id="geminiNote" class="success" hidden></p>
+      <p id="imagesError" class="error" hidden></p>
+    </section>
+
+    <!-- 2 · notes.txt transcription -->
+    <section class="card" id="notesCard">
+      <div class="row">
+        <h2>2 · Transcription (notes.txt)</h2>
+        <span class="spacer"></span>
+        <button id="pasteNotes" class="ghost" type="button" hidden>Paste from clipboard</button>
+        <button id="clearNotes" class="link" type="button">Clear</button>
+      </div>
+      <p class="muted">Paste Gemini's transcription. Any edit re-collates instantly.</p>
+      <textarea id="notes" spellcheck="false" placeholder="8&#10;(1) -> 8. Ne2, Bg4? 9. f3, Be6 10. Nf4, Bd7 +=&#10;(2) -> 8. Nb3 =+ (Too many moves for improvement)"></textarea>
+    </section>
+
+    <!-- 3 · Base game -->
+    <section class="card" id="baseCard">
+      <div class="row"><h2>3 · Base game</h2></div>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="paste" type="button" role="tab">Paste PGN</button>
+        <button class="tab" data-tab="lichess" type="button" role="tab">Lichess chapter</button>
+      </div>
+      <div id="basePaste" class="tab-body">
+        <div class="pgn-toolbar"><button id="clearBase" class="link" type="button">Clear</button></div>
+        <textarea id="basePgn" spellcheck="false" placeholder='[Event "My game"]
+[White "Me"]
+[Black "Opponent"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'></textarea>
+      </div>
+      <div id="baseLichess" class="tab-body" hidden>
+        <div id="authSignedOut">
+          <p class="muted">Sign in with Lichess to fetch a study chapter by URL and sync the collated PGN back.</p>
+          <div class="row"><button id="loginBtn" class="primary" type="button">Sign in with Lichess</button></div>
+        </div>
+        <div id="authSignedIn" hidden>
+          <div class="row">
+            <span id="userName" class="muted"></span>
+            <span class="spacer"></span>
+            <button id="logoutBtn" class="link" type="button">Sign out</button>
+          </div>
+        </div>
+        <div class="row">
+          <input id="chapterUrl" type="text" placeholder="https://lichess.org/study/XXXXXXXX/YYYYYYYY" autocomplete="off">
+          <button id="fetchChapter" class="primary" type="button">Fetch chapter</button>
+        </div>
+        <p id="authError" class="error" hidden></p>
+      </div>
+    </section>
+
+    <!-- 4 · Output -->
+    <section class="card" id="outputCard">
+      <div class="row">
+        <h2>4 · Collated PGN</h2>
+        <span class="spacer"></span>
+        <button id="copyPgn" class="ghost" type="button">Copy PGN</button>
+        <button id="downloadPgn" class="ghost" type="button">Download .pgn</button>
+        <button id="syncBtn" class="primary" type="button" hidden>Sync to Lichess chapter</button>
+      </div>
+      <textarea id="outPgn" spellcheck="false" readonly placeholder="The collated PGN appears here once you add a base game and notes."></textarea>
+      <p id="syncNote" class="success" hidden></p>
+      <p id="outError" class="error" hidden></p>
+    </section>
+
+    <!-- Diagnostics -->
+    <section class="card" id="diagCard">
+      <div class="row">
+        <h2>Diagnostics</h2>
+        <span class="spacer"></span>
+        <span id="diagSummary" class="diag-summary"></span>
+      </div>
+      <div id="diagList" class="diag-list"><span class="empty">No diagnostics yet.</span></div>
+    </section>
+  </main>
+</body>
+</html>
