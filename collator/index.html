@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-DE1muWop.js"></script>
+  <script type="module" crossorigin src="./assets/index-D0n8ucT2.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-Dn6jztZg.css">
 </head>
 <body>
@@ -42,10 +42,10 @@
     <section class="card" id="baseCard">
       <div class="row"><h2>3 · Base game</h2></div>
       <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="paste" type="button" role="tab">Paste PGN</button>
-        <button class="tab" data-tab="lichess" type="button" role="tab">Lichess study</button>
+        <button class="tab active" data-tab="lichess" type="button" role="tab">Lichess study</button>
+        <button class="tab" data-tab="paste" type="button" role="tab">Paste PGN</button>
       </div>
-      <div id="basePaste" class="tab-body">
+      <div id="basePaste" class="tab-body" hidden>
         <div class="pgn-toolbar"><button id="clearBase" class="link" type="button">Clear</button></div>
         <textarea id="basePgn" spellcheck="false" placeholder='[Event "My game"]
 [White "Me"]
@@ -53,7 +53,7 @@
 
 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'></textarea>
       </div>
-      <div id="baseLichess" class="tab-body" hidden>
+      <div id="baseLichess" class="tab-body">
         <div id="authSignedOut">
           <p class="muted">Sign in with Lichess to browse your studies and load a chapter.</p>
           <div class="row"><button id="loginBtn" class="primary" type="button">Sign in with Lichess</button></div>
