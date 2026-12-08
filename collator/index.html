@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-DefyhF8F.js"></script>
+  <script type="module" crossorigin src="./assets/index-BZm7br85.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-SsGBeUBk.css">
 </head>
 <body>
@@ -79,6 +79,7 @@
               <div id="importChapterList" class="list chapters"></div>
             </div>
           </div>
+          <p id="importNote" class="success" hidden></p>
         </div>
         <p id="authError" class="error" hidden></p>
       </div>
@@ -104,6 +105,7 @@
         <h2>5 · Export to Lichess</h2>
         <span class="spacer"></span>
         <span id="exportTarget" class="muted"></span>
+        <button id="exportCopyBtn" class="ghost" type="button" disabled>Copy PGN</button>
       </div>
       <p class="muted">Push the collated PGN into a study — overwrite an existing chapter's moves, or save it as a new chapter.</p>
       <div id="exportSignedOut">
