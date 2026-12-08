@@ -14,7 +14,7 @@
 // same password decrypts (AES-256-GCM auth-fails on any wrong guess), and it
 // is shared out-of-band with whoever should have access.
 //
-// Envelope format (mirrored by decryptPgn() in files/solchess.html):
+// Envelope format (mirrored by decryptPgn() in files/solchess/index.html):
 //   {"v":1,"kdf":"PBKDF2-SHA256","iter":210000,"salt":<b64>,
 //    "alg":"AES-256-GCM","iv":<b64>,"ct":<b64>}
 // ─────────────────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ async function encryptPgn(text, password) {
   return JSON.stringify({ v: 1, kdf: KDF, iter: ITER, salt: b64(salt), alg: ALG, iv: b64(iv), ct: b64(ct) }) + '\n';
 }
 
-// Same contract as the browser-side decryptPgn() in files/solchess.html —
+// Same contract as the browser-side decryptPgn() in files/solchess/index.html —
 // used by --self-test (and handy as a decrypt reference implementation).
 async function decryptPgn(env, password) {
   if (!env || env.v !== 1 || env.kdf !== KDF || env.alg !== ALG ||

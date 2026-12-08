@@ -1,4 +1,4 @@
-// Regression harness for files/solchess.html — loads the two inline <script>
+// Regression harness for files/solchess/index.html — loads the two inline <script>
 // blocks into a DOM-less VM (boot() is skipped because `window` is undefined)
 // and exercises the pure core: mainline parse (GTM), full-variation tree
 // parse, flatten, navigation helpers, authoring (add/remove ply), and the
@@ -6,10 +6,10 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const html = readFileSync(new URL('../files/solchess.html', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../files/solchess/index.html', import.meta.url), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 if (scripts.length !== 2) {
-  console.error(`expected 2 inline scripts in solchess.html, found ${scripts.length}`);
+  console.error(`expected 2 inline scripts in solchess/index.html, found ${scripts.length}`);
   process.exit(1);
 }
 

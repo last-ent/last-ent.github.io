@@ -9,9 +9,10 @@
 // worker's own logic changes.
 // v5: manifest offline-fallback responses are tagged 'x-solchess-cache' so
 // the page's sync toast can tell a fresh sync from a cached one.
-const VERSION = 'v5';
+// v6: shell moved from /solchess.html to /solchess/ (directory URL).
+const VERSION = 'v6';
 const CACHE = 'solchess-' + VERSION;
-const SHELL = ['solchess.html'];
+const SHELL = ['solchess/'];
 const JSON_URL = 'collections/collections.json';
 const BASE = JSON_URL.slice(0, JSON_URL.lastIndexOf('/') + 1);
 
@@ -93,13 +94,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const path = new URL(req.url).pathname;
-  const isShell = path.endsWith('/solchess.html');
+  const isShell = path.endsWith('/solchess') || path.endsWith('/solchess/') || path.endsWith('/solchess/index.html');
   const isManifest = /\/collections\.json$/i.test(path);
   const isPgn = /\/[^/]*\.pgn(\.enc)?$/i.test(path);
   if (!isShell && !isManifest && !isPgn) return;
 
   if (isShell) {
-    // Network-first: redeploys of solchess.html always update; offline falls
+    // Network-first: redeploys of the /solchess/ shell always update; offline falls
     // back to the last cached shell.
     event.respondWith((async () => {
       try {
