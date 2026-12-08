@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Curator</title>
-  <script type="module" crossorigin src="./assets/index-nTqPlJj1.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DDnw7a4C.css">
+  <script type="module" crossorigin src="./assets/index-DNK26PDj.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D4YA2EJV.css">
 </head>
 <body>
   <header class="head">
@@ -80,13 +80,14 @@
         <button id="acceptAllBtn" class="link">Accept all</button>
         <button id="discardAllBtn" class="link">Discard all</button>
       </div>
+      <div id="reviewTabs" class="type-tabs"></div>
       <div id="reviewList" class="review-list"></div>
       <div class="row pager">
         <button id="prevPage" class="ghost">&larr; Prev</button>
         <span id="pageInfo" class="muted"></span>
         <button id="nextPage" class="ghost">Next &rarr;</button>
       </div>
-      <p class="hint">Accept / discard each card, or change its tag. Nothing is pushed until you press “Push to Lichess”.</p>
+      <p class="hint">Each card is one position. Nearby same-type positions are grouped into a club — accepted members of a club become one chapter. Accept / discard or change the tag per position; nothing is pushed until you press “Push to Lichess”.</p>
     </section>
 
     <!-- Destination + push -->
