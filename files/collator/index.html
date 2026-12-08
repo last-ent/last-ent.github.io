@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-BZm7br85.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-SsGBeUBk.css">
+  <script type="module" crossorigin src="./assets/index-DpDy7rDB.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BS-dh1UA.css">
 </head>
 <body>
   <header class="head">
@@ -17,14 +17,11 @@
     <!-- 1 · Notes images + Gemini handoff -->
     <section class="card" id="imagesCard">
       <div class="row">
-        <h2>1 · Notes images</h2>
+        <h2>1 · Share with Gemini</h2>
         <span class="spacer"></span>
-        <button id="copyPrompt" class="ghost" type="button">Copy OCR prompt</button>
-        <button id="sendGemini" class="primary" type="button">Send to Gemini</button>
+        <button id="shareGemini" class="primary" type="button">Share with Gemini</button>
       </div>
-      <p class="muted">Attach page photos/scans in reading order. On mobile this opens the Gemini app via the Share Sheet; on desktop we copy the prompt and open Gemini in a new tab.</p>
-      <input id="imageInput" type="file" accept="image/*" multiple>
-      <div id="thumbs" class="thumbs"><span class="empty">No images yet.</span></div>
+      <p class="muted">Copies the OCR prompt to your clipboard and opens Gemini. Attach your page photos there, then paste the generated transcription back into notes.txt in step 2.</p>
       <p id="geminiNote" class="success" hidden></p>
       <p id="imagesError" class="error" hidden></p>
     </section>
