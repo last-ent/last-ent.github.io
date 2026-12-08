@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Curator</title>
-  <script type="module" crossorigin src="./assets/index-HytIG4Ui.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DnwJ-aof.css">
+  <script type="module" crossorigin src="./assets/index-DharRZdi.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BW8XKAzz.css">
 </head>
 <body>
   <header class="head">
@@ -41,6 +41,10 @@
       <div class="tabs">
         <button class="tab active" data-tab="studies">Studies</button>
       </div>
+      <div class="row actions">
+        <label class="toggle"><input id="autoToggle" type="checkbox"> Auto-detect refutations &amp; misevaluations (Stockfish)</label>
+        <button id="scanBtn" class="primary" disabled>Scan selected chapters</button>
+      </div>
       <div class="row">
         <input id="studySearch" class="search-strip" type="search" placeholder="Search your studies…" autocomplete="off">
       </div>
@@ -53,10 +57,6 @@
           <h3 id="chapterLabel">Chapters</h3>
           <div id="chapterList" class="list chapters"></div>
         </div>
-      </div>
-      <div class="row actions">
-        <label class="toggle"><input id="autoToggle" type="checkbox"> Auto-detect refutations &amp; misevaluations (Stockfish)</label>
-        <button id="scanBtn" class="primary" disabled>Scan selected chapters</button>
       </div>
       <p id="scanStatus" class="muted"></p>
       <p id="pickerError" class="error" hidden></p>
