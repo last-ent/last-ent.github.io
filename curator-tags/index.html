@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lichess Curator Tags</title>
+<meta name="description" content="Userscript that adds v / r / ] / m keybindings in Lichess analysis to tag moves with [Viz] / [Refutation] / [Endgame] / [Miseval] for the Lichess Curator.">
+<style>
+  :root{
+    --bg:#16130f; --card:#211c16; --line:#3a3127; --text:#e7ddd2; --muted:#a89884;
+    --accent:#c98a4b; --accent-2:#e0b07a; --good:#6fbf73;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text); padding:20px 16px 60px;
+    font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  main{max-width:820px;margin:0 auto}
+  .head{margin:0 auto 18px}
+  .head h1{letter-spacing:.3px;margin:0 0 6px;font-size:1.7rem}
+  .head .sub{color:var(--muted);margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 16px;padding:16px 18px}
+  h2{margin:0 0 12px;font-size:1.15rem}
+  p{margin:0 0 10px}
+  .muted{color:var(--muted);font-size:.9rem}
+  a{color:var(--accent-2)}
+  table{width:100%;border-collapse:collapse;margin:4px 0 6px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.05em}
+  tr:last-child td{border-bottom:none}
+  kbd{
+    display:inline-block;min-width:1.9em;text-align:center;
+    font:600 .95em/1 var(--mono);color:var(--text);
+    background:#191510;border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:6px;padding:.32em .5em;
+  }
+  code{font-family:var(--mono);font-size:.9em;color:var(--accent-2);background:#191510;
+       border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+  .tag{font-family:var(--mono);color:var(--accent-2);font-weight:600}
+  .install{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+  .install .btn{
+    display:inline-block;text-decoration:none;font-weight:700;
+    color:#1a120a;background:var(--accent);border:1px solid var(--accent);
+    border-radius:9px;padding:11px 20px;font-size:1rem;transition:background .12s;
+  }
+  .install .btn:hover{background:var(--accent-2)}
+  ol.steps{margin:0;padding-left:1.25em}
+  ol.steps li{margin:0 0 8px}
+  .note{border-left:3px solid var(--accent);padding:8px 12px;background:#1b1712;border-radius:0 8px 8px 0;margin:10px 0 0}
+  footer{margin-top:26px;color:var(--muted);font-size:.85rem;text-align:center}
+  footer a{color:var(--accent-2);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <h1>Lichess Curator Tags</h1>
+    <p class="sub">A small userscript that adds curator-tag keybindings to the Lichess
+      analysis board &mdash; tag the current move without touching the comment box.</p>
+  </header>
+
+  <section class="card">
+    <h2>Keybindings</h2>
+    <p class="muted">Press a key on the current move. The matching tag is prepended to that
+      move's comment. Press several keys to stack tags on one move.</p>
+    <table>
+      <thead><tr><th>Key</th><th>Tag</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>v</kbd></td><td><span class="tag">[Viz]</span></td></tr>
+        <tr><td><kbd>r</kbd></td><td><span class="tag">[Refutation]</span></td></tr>
+        <tr><td><kbd>]</kbd></td><td><span class="tag">[Endgame]</span></td></tr>
+        <tr><td><kbd>m</kbd></td><td><span class="tag">[Miseval]</span></td></tr>
+      </tbody>
+    </table>
+    <p class="muted">The tags are spelled exactly as the
+      <a href="/curator/">Lichess Curator</a> writes and detects them, so the curator
+      recognises your studies. A move keeps a unique set: re-pressing a tag does nothing,
+      and existing tags/text are preserved.</p>
+  </section>
+
+  <section class="card">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li>Install a userscript manager such as
+        <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a>
+        (or Violentmonkey / Greasemonkey).</li>
+      <li>Click the button below to install the script.</li>
+      <li>Open a Lichess <strong>study</strong> (or the analysis board) and press
+        <kbd>v</kbd> / <kbd>r</kbd> / <kbd>]</kbd> / <kbd>m</kbd> on a move.</li>
+    </ol>
+    <div class="install" style="margin-top:14px">
+      <a class="btn" href="./lichess-curator-tags.user.js">Install userscript</a>
+      <span class="muted">Requires Tampermonkey / Violentmonkey.</span>
+    </div>
+    <p class="muted" style="margin-top:12px">Direct link:
+      <a href="./lichess-curator-tags.user.js">/curator-tags/lichess-curator-tags.user.js</a></p>
+  </section>
+
+  <section class="card">
+    <h2>Notes</h2>
+    <p><strong>Studies save automatically.</strong> In a study the comment is written through
+      Lichess' own study socket (the same path as the native comment box), so tags persist.
+      Edit/write mode must be on &mdash; it is by default for study contributors.</p>
+    <p><strong>Plain /analysis is session-local.</strong> Current Lichess has no persistent
+      comment storage outside studies, so there the tag is added to the move in the page
+      (it shows in the move list and is included when you export PGN, but is lost on reload).
+      Use a study if you want it saved.</p>
+    <div class="note"><strong>Key conflict:</strong> <kbd>v</kbd> normally toggles "variation
+      arrows" in Lichess analysis. This script claims <kbd>v</kbd> for <span class="tag">[Viz]</span>.
+      <kbd>r</kbd>, <kbd>]</kbd> and <kbd>m</kbd> are unused in normal analysis.</div>
+  </section>
+
+  <footer>
+    Part of <a href="/solchess/">Solitaire Chess</a> &middot;
+    <a href="/curator/">Curator</a> &middot;
+    <a href="/collator/">Collator</a> &middot;
+    <a href="/grader/">Grader</a>
+  </footer>
+</main>
+</body>
+</html>

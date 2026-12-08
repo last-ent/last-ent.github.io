@@ -7,7 +7,7 @@
                         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
  <url>
   <loc>https://last-ent.com/</loc>
-  <lastmod>2026-12-08T13:24:00Z</lastmod>
+  <lastmod>2026-12-08T14:27:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/2019/</loc>
@@ -92,6 +92,10 @@
  <url>
   <loc>https://last-ent.com/collator/</loc>
   <lastmod>2026-12-08T10:13:00Z</lastmod>
+ </url>
+ <url>
+  <loc>https://last-ent.com/curator-tags/</loc>
+  <lastmod>2026-12-08T14:27:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/curator/</loc>
@@ -187,7 +191,11 @@
  </url>
  <url>
   <loc>https://last-ent.com/solchess.html</loc>
-  <lastmod>2026-12-08T12:06:00Z</lastmod>
+  <lastmod>2026-12-08T14:25:00Z</lastmod>
+ </url>
+ <url>
+  <loc>https://last-ent.com/solchess/</loc>
+  <lastmod>2026-12-08T14:27:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/solitaire-chess.html</loc>
