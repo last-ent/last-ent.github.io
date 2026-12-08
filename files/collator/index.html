@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-BP1BHZgZ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-SEPR8Ve_.css">
+  <script type="module" crossorigin src="./assets/index-DefyhF8F.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-SsGBeUBk.css">
 </head>
 <body>
   <header class="head">
@@ -46,7 +46,7 @@
       <div class="row"><h2>3 · Base game</h2></div>
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="paste" type="button" role="tab">Paste PGN</button>
-        <button class="tab" data-tab="lichess" type="button" role="tab">Lichess chapter</button>
+        <button class="tab" data-tab="lichess" type="button" role="tab">Lichess study</button>
       </div>
       <div id="basePaste" class="tab-body">
         <div class="pgn-toolbar"><button id="clearBase" class="link" type="button">Clear</button></div>
@@ -58,7 +58,7 @@
       </div>
       <div id="baseLichess" class="tab-body" hidden>
         <div id="authSignedOut">
-          <p class="muted">Sign in with Lichess to fetch a study chapter by URL and sync the collated PGN back.</p>
+          <p class="muted">Sign in with Lichess to browse your studies and load a chapter.</p>
           <div class="row"><button id="loginBtn" class="primary" type="button">Sign in with Lichess</button></div>
         </div>
         <div id="authSignedIn" hidden>
@@ -67,10 +67,18 @@
             <span class="spacer"></span>
             <button id="logoutBtn" class="link" type="button">Sign out</button>
           </div>
-        </div>
-        <div class="row">
-          <input id="chapterUrl" type="text" placeholder="https://lichess.org/study/XXXXXXXX/YYYYYYYY" autocomplete="off">
-          <button id="fetchChapter" class="primary" type="button">Fetch chapter</button>
+          <p class="muted">Pick a study, then a chapter — its PGN becomes the base game.</p>
+          <input id="importSearch" class="search-strip" type="search" placeholder="Search your studies…" autocomplete="off">
+          <div class="two-col">
+            <div class="col">
+              <h3 id="importStudyLabel">Studies</h3>
+              <div id="importStudyList" class="list"></div>
+            </div>
+            <div class="col">
+              <h3 id="importChapterLabel">Chapters</h3>
+              <div id="importChapterList" class="list chapters"></div>
+            </div>
+          </div>
         </div>
         <p id="authError" class="error" hidden></p>
       </div>
@@ -83,11 +91,45 @@
         <span class="spacer"></span>
         <button id="copyPgn" class="ghost" type="button">Copy PGN</button>
         <button id="downloadPgn" class="ghost" type="button">Download .pgn</button>
-        <button id="syncBtn" class="primary" type="button" hidden>Sync to Lichess chapter</button>
+        <button id="syncBtn" class="primary" type="button" hidden>Sync to loaded chapter</button>
       </div>
       <textarea id="outPgn" spellcheck="false" readonly placeholder="The collated PGN appears here once you add a base game and notes."></textarea>
       <p id="syncNote" class="success" hidden></p>
       <p id="outError" class="error" hidden></p>
+    </section>
+
+    <!-- 5 · Export to Lichess -->
+    <section class="card" id="exportCard">
+      <div class="row">
+        <h2>5 · Export to Lichess</h2>
+        <span class="spacer"></span>
+        <span id="exportTarget" class="muted"></span>
+      </div>
+      <p class="muted">Push the collated PGN into a study — overwrite an existing chapter's moves, or save it as a new chapter.</p>
+      <div id="exportSignedOut">
+        <p class="muted">Sign in (step 3) to export.</p>
+      </div>
+      <div id="exportPicker" hidden>
+        <input id="exportSearch" class="search-strip" type="search" placeholder="Search studies…" autocomplete="off">
+        <div class="two-col">
+          <div class="col">
+            <h3 id="exportStudyLabel">Studies</h3>
+            <div id="exportStudyList" class="list"></div>
+          </div>
+          <div class="col">
+            <h3 id="exportChapterLabel">Chapters</h3>
+            <div id="exportChapterList" class="list chapters"></div>
+          </div>
+        </div>
+        <div class="row actions">
+          <button id="overwriteBtn" class="ghost" type="button" hidden>Overwrite chapter</button>
+          <span class="spacer"></span>
+          <input id="newChapterName" type="text" placeholder="New chapter name">
+          <button id="newChapterBtn" class="primary" type="button" disabled>Save as new chapter</button>
+        </div>
+      </div>
+      <p id="exportStatus" class="success" hidden></p>
+      <p id="exportError" class="error" hidden></p>
     </section>
 
     <!-- Diagnostics -->
@@ -96,8 +138,10 @@
         <h2>Diagnostics</h2>
         <span class="spacer"></span>
         <span id="diagSummary" class="diag-summary"></span>
+        <button id="copyDiagnostics" class="ghost" type="button">Copy diagnostics</button>
       </div>
       <div id="diagList" class="diag-list"><span class="empty">No diagnostics yet.</span></div>
+      <p id="diagNote" class="success" hidden></p>
     </section>
   </main>
 </body>
