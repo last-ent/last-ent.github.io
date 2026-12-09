@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-D0n8ucT2.js"></script>
+  <script type="module" crossorigin src="./assets/index-IzgmKVzU.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-Dn6jztZg.css">
 </head>
 <body>
@@ -31,10 +31,9 @@
       <div class="row">
         <h2>2 · Transcription (notes.txt)</h2>
         <span class="spacer"></span>
-        <button id="pasteNotes" class="ghost" type="button" hidden>Paste from clipboard</button>
         <button id="clearNotes" class="link" type="button">Clear</button>
       </div>
-      <p class="muted">Paste Gemini's transcription. Any edit re-collates instantly.</p>
+      <p class="muted">Paste Gemini's transcription into the box below. Any edit re-collates instantly.</p>
       <textarea id="notes" spellcheck="false" placeholder="8&#10;(1) -> 8. Ne2, Bg4? 9. f3, Be6 10. Nf4, Bd7 +=&#10;(2) -> 8. Nb3 =+ (Too many moves for improvement)"></textarea>
     </section>
 
@@ -88,6 +87,7 @@
         <h2>4 · Collated PGN</h2>
         <span class="spacer"></span>
         <button id="exportToggle" class="primary" type="button" aria-expanded="false">Export to Lichess</button>
+        <button id="collateBtn" class="ghost" type="button">Collate</button>
         <button id="copyPgn" class="ghost" type="button">Copy PGN</button>
         <button id="downloadPgn" class="ghost" type="button">Download PGN</button>
       </div>
