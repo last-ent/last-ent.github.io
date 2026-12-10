@@ -14,7 +14,7 @@ if (scripts.length !== 2) {
 }
 
 const ctx = vm.createContext({
-  console, setTimeout, clearTimeout,
+  console, setTimeout, clearTimeout, setInterval, clearInterval,
   // the app registers a global keydown listener at load time; the harness is
   // DOM-less, so a no-op document stub keeps the pure core loadable
   document: { addEventListener: () => {} },
@@ -66,10 +66,24 @@ ok(run('fmtTimer(0)') === '0:00', 'timer format 0:00');
 ok(run('fmtTimer(65000)') === '1:05', 'timer format 1:05');
 ok(run('fmtTimer(3661000)') === '1:01:01', 'timer format 1:01:01');
 ok(run('Array.isArray(state.stepTimes) && state.stepTimes.length === 0'), 'per-move times start empty');
-ok(run('state.lastMoveMs === null && state.moveTimer.running === false'), 'move clock starts idle');
-run('state.moveTimer.running = true; state.moveTimer.elapsedMs = 0; state.moveTimer.anchor = Date.now() - 5000;');
-ok(run('moveElapsed() >= 5000') && run('moveElapsed() < 6500'), 'moveElapsed folds the live span');
-run('state.moveTimer.running = false; state.moveTimer.anchor = 0; state.moveTimer.elapsedMs = 0;');
+ok(run('state.lastMoveMs === null && state.moveTimer.active === false'), 'move clock starts idle');
+run("document.getElementById = () => null;");   // renderTimers/recordMoveTime become no-ops
+// lockstep: the move clock is a difference of game-clock readings, so
+// Game − Move ≡ the stamp taken at the last reveal, whatever the phase
+run('state.timer.running = true; state.timer.elapsedMs = 10000; state.timer.anchor = Date.now() - 5000;');
+run('state.moveTimer.active = true; state.moveTimer.startElapsedMs = 10000;');
+ok(run('gameElapsed() >= 15000 && gameElapsed() < 16000'), 'gameElapsed folds the live span');
+ok(run('moveElapsed() >= 5000 && moveElapsed() < 6000'), 'moveElapsed derives from the game clock');
+ok(run('Math.abs((gameElapsed() - moveElapsed()) - 10000) < 50'), 'Game − Move = reveal stamp (lockstep)');
+run('recordMoveTime(0);');
+ok(run('state.stepTimes[0] >= 5000 && state.stepTimes[0] < 6000 && state.lastMoveMs === state.stepTimes[0]'), 'reveal freezes the move duration');
+ok(run('state.moveTimer.active === false && moveElapsed() === 0'), 'move clock inactive at 0 after reveal');
+run('state.moveTimer.active = true;');   // next guess, as advanceClick does
+ok(run('Math.abs((gameElapsed() - moveElapsed()) - state.moveTimer.startElapsedMs) < 50'), 'next move stays on the game phase');
+run('pauseTimer();');
+ok(run('state.timer.running === false && moveElapsed() === gameElapsed() - state.moveTimer.startElapsedMs'), 'pause freezes both clocks together');
+run('state.timer.running = false; state.timer.elapsedMs = 0; state.timer.anchor = 0;');
+run('state.moveTimer.active = false; state.moveTimer.startElapsedMs = 0; state.stepTimes = []; state.lastMoveMs = null;');
 run('state.steps = [{ answer: { pi: 2 }, after: null }]; state.stepTimes = [4200];');
 ok(run('stepTimeFor({ pi: 2 })') === 4200, 'step time lookup by guessed ply');
 ok(run('stepTimeFor({ pi: 3 })') === null, 'no step time for other plies');
