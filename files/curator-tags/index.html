@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lichess Curator Tags</title>
-<meta name="description" content="Userscript that adds v / r / ] / m keybindings in Lichess analysis to tag moves with [Viz] / [Refutation] / [Endgame] / [Miseval] for the Lichess Curator.">
+<meta name="description" content="Userscript that adds v / r / ] / m / c keybindings in Lichess analysis to tag moves with [Viz] / [Refutation] / [Endgame] / [Miseval] / [Crit] for the Lichess Curator.">
 <style>
   :root{
     --bg:#16130f; --card:#211c16; --line:#3a3127; --text:#e7ddd2; --muted:#a89884;
@@ -71,6 +71,7 @@
         <tr><td><kbd>r</kbd></td><td><span class="tag">[Refutation]</span></td></tr>
         <tr><td><kbd>]</kbd></td><td><span class="tag">[Endgame]</span></td></tr>
         <tr><td><kbd>m</kbd></td><td><span class="tag">[Miseval]</span></td></tr>
+        <tr><td><kbd>c</kbd></td><td><span class="tag">[Crit]</span></td></tr>
       </tbody>
     </table>
     <p class="muted">The tags are spelled exactly as the
@@ -87,7 +88,7 @@
         (or Violentmonkey / Greasemonkey).</li>
       <li>Click the button below to install the script.</li>
       <li>Open a Lichess <strong>study</strong> (or the analysis board) and press
-        <kbd>v</kbd> / <kbd>r</kbd> / <kbd>]</kbd> / <kbd>m</kbd> on a move.</li>
+        <kbd>v</kbd> / <kbd>r</kbd> / <kbd>]</kbd> / <kbd>m</kbd> / <kbd>c</kbd> on a move.</li>
     </ol>
     <div class="install" style="margin-top:14px">
       <a class="btn" href="./lichess-curator-tags.user.js">Install userscript</a>
@@ -108,7 +109,7 @@
       Use a study if you want it saved.</p>
     <div class="note"><strong>Key conflict:</strong> <kbd>v</kbd> normally toggles "variation
       arrows" in Lichess analysis. This script claims <kbd>v</kbd> for <span class="tag">[Viz]</span>.
-      <kbd>r</kbd>, <kbd>]</kbd> and <kbd>m</kbd> are unused in normal analysis.</div>
+      It also claims <kbd>r</kbd>, <kbd>]</kbd>, <kbd>m</kbd> and <kbd>c</kbd>.</div>
   </section>
 
   <footer>

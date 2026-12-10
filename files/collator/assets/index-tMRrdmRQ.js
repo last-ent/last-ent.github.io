@@ -49,6 +49,7 @@ Rules:
 - Skip any tabular diagrams/boxes; transcribe only move lines, variations, symbols, and prose notes.
 - Preserve move numbers, dots (e.g., 25... Bd7), arrows (->), NAG/eval symbols (!, ?, !?, ?!, +-, +=, =+, -+, =), and parentheses (...) around variations.
 - Convert circled numbers and letters (variation rankings) into square brackets: [1], [2], [a], [b].
+- Treat a handwritten star (★ or ☆) beside a move, or a written [Crit] in the notes, as the critical-position tag: put [Crit] inside that move's { ... } comment, creating the comment if needed. Keep a written [Crit] where it already sits inside a comment.
 - Wrap all prose commentary inside curly braces { ... } so prose is strictly separated from move tokens.
 - Use 4-space indentation to represent sub-variations branched beneath parent lines.
 - Do not reorder blocks, summarize, correct chess moves, or add PGN headers.
@@ -60,6 +61,7 @@ Reorder and normalize the transcribed chess notes above for PGN collation.
 Rules:
 - Group sibling variations branching from the same move/ply (including across page boundaries) and sort them in ascending order by their [1], [2] or [a], [b] labels. Keep untagged sibling variations after ranked ones in their original relative order.
 - Move each [1], [2], [a], [b] label inside curly braces (e.g., { [1] } or prepended inside an existing { [1] ... } comment) so the move stream contains only SAN tokens, move numbers, arrows, and NAGs.
+- [Crit] is a curator tag, not a variation rank: keep it inside the move's { ... } comment, never treat it as a [1]/[a] label, never use it to reorder variations, and never drop it.
 - Preserve exact 4-space indentation hierarchies when moving multi-line variation blocks, cross-checking the uploaded images if any branch attachment is ambiguous.
 - Ensure all prose commentary remains strictly inside { ... }.
 - Do not correct chess moves, alter SAN tokens, or add PGN headers.

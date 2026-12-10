@@ -2,7 +2,7 @@
 // @name         Lichess Curator Tags
 // @namespace    https://last-ent.com/curator-tags/
 // @version      1.0.0
-// @description  In Lichess analysis/studies, press v / r / ] / m on a move to prepend the Lichess Curator tags [Viz] / [Refutation] / [Endgame] / [Miseval] to that move's comment.
+// @description  In Lichess analysis/studies, press v / r / ] / m / c on a move to prepend the Lichess Curator tags [Viz] / [Refutation] / [Endgame] / [Miseval] / [Crit] to that move's comment.
 // @author       last-ent
 // @match        https://lichess.org/analysis/*
 // @match        https://lichess.org/study/*
@@ -16,8 +16,8 @@
 
 /*
  * Tag strings deliberately mirror the Lichess Curator (last-ent.com/curator).
- * The curator detects tags with:  /\[\s*(Endgame|Refutation|Miseval|Viz)\s*\]/gi
- * and writes them canonically as: [Endgame] [Refutation] [Miseval] [Viz]
+ * The curator detects tags with:  /\[\s*(Endgame|Refutation|Miseval|Viz|Crit)\s*\]/gi
+ * and writes them canonically as: [Endgame] [Refutation] [Miseval] [Viz] [Crit]
  *
  * Behaviour:
  *  - Tags are detected anywhere in a comment (case / inner-space tolerant),
@@ -40,6 +40,7 @@
     r: 'Refutation',
     ']': 'Endgame',
     m: 'Miseval',
+    c: 'Crit',
   };
 
   // ---- helpers -----------------------------------------------------------------
