@@ -204,6 +204,7 @@
   .mv-table .mv-cell .src { color: #8a8a8a; font-weight: 600; }
   .mv-table .mv-cell .q { color: #c8825f; font-weight: 600; }
   .mv-table .mv-cell .cm { color: #5f5f5f; font-size: 0.72rem; margin-left: 4px; }
+  .mv-table .mv-time { color: #6f6f6f; font-size: 0.75rem; margin-left: 6px; font-variant-numeric: tabular-nums; }
   .mv-table tr.current td { color: #c8825f; }
 
   /* ── mode prompt (guess vs browse) ── */
@@ -283,11 +284,17 @@
   }
   .tool-btn:hover { background: #383838; }
   .tool-btn:active { background: #444; }
-  /* ── GTM timer: elapsed clock + pause/reset in the play back-bar ── */
+  /* ── GTM timer: last-move + current-move + game clocks + pause/reset ── */
   .timer {
     display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
     background: #242424; border: 1px solid #3a3a3a; border-radius: 8px;
     padding: 3px 6px 3px 10px;
+  }
+  .timer-seg { display: inline-flex; align-items: baseline; gap: 4px; }
+  .timer-seg + .timer-seg { border-left: 1px solid #3a3a3a; padding-left: 6px; }
+  .timer-lbl {
+    font-size: 0.6rem; font-weight: 600; color: #6f6f6f;
+    text-transform: uppercase; letter-spacing: 0.07em;
   }
   .timer-time {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -295,6 +302,7 @@
     font-size: 1.02rem; font-weight: 600; color: #f0e6da;
     letter-spacing: 0.02em; min-width: 3.2em; text-align: right;
   }
+  .timer-time.timer-last { color: #b9a898; }
   .timer-btn {
     display: inline-flex; align-items: center; justify-content: center;
     width: 30px; height: 30px; padding: 0;
@@ -304,11 +312,18 @@
   }
   .timer-btn:hover { background: #3a3a3a; }
   .timer-btn:active { background: #454545; }
+  @media (max-width: 600px) {
+    /* three clocks no longer fit beside the back button: give the chip its
+       own row with the labels intact instead of squeezing/truncating */
+    .backbar { flex-wrap: wrap; row-gap: 6px; }
+    .backbar #timerChip { order: 10; flex: 1 0 100%; justify-content: space-between; }
+  }
   @media (max-width: 480px) {
     /* keep the timer visible on narrow phones: drop the redundant side label
        and tighten the chip so the back-bar fits without overflow */
     .backbar #sideLabel { display: none; }
     .timer { padding: 3px 4px 3px 8px; gap: 4px; }
+    .timer-lbl { font-size: 0.55rem; }
     .timer-time { font-size: 0.95rem; min-width: 2.8em; }
     .timer-btn { width: 28px; height: 28px; }
   }
@@ -4201,10 +4216,21 @@ class Chess {
       <span class="title">Play</span>
       <span class="spacer"></span>
       <span class="mini" id="sideLabel"></span>
-      <span class="timer" id="timerChip" title="Guess-the-move timer">
-        <span class="timer-time" id="timerDisplay">0:00</span>
+      <span class="timer" id="timerChip" title="Last move · current move · game clock">
+        <span class="timer-seg" title="Time spent on the previous move">
+          <span class="timer-lbl">Last</span>
+          <span class="timer-time timer-last" id="lastDisplay">&#8212;</span>
+        </span>
+        <span class="timer-seg" title="Time on the current move">
+          <span class="timer-lbl">Move</span>
+          <span class="timer-time" id="moveDisplay">0:00</span>
+        </span>
+        <span class="timer-seg" title="Game clock">
+          <span class="timer-lbl">Game</span>
+          <span class="timer-time" id="timerDisplay">0:00</span>
+        </span>
         <button class="timer-btn" id="timerToggle" onclick="toggleTimer()" aria-label="pause timer" title="Pause / resume">&#10074;&#10074;</button>
-        <button class="timer-btn" id="timerReset" onclick="resetTimer()" aria-label="reset timer" title="Reset to 0:00">&#8634;</button>
+        <button class="timer-btn" id="timerReset" onclick="resetTimer()" aria-label="reset timer" title="Reset clocks and move times">&#8634;</button>
       </span>
       <button class="tool-btn" id="posBtn" onclick="openCurrentPos()" aria-label="view current position" title="View current position">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>
@@ -4569,8 +4595,11 @@ class Chess {
 // v2.15 = browse move list lists the FULL mainline (plus inline alternatives)
 // instead of truncating to the trail up to the current position; the current
 // node stays highlighted and auto-scrolled into view.
+// v2.16 = GTM per-move clock: a second stopwatch restarts on every reveal, the
+// previous move's duration stays visible beside the moving move clock and the
+// game clock, and each guessed move's time is listed in the move table.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.15';
+const SOLCHESS_VERSION = 'v2.16';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4632,7 +4661,10 @@ const state = {
   steps: [],                  // {answer, after} ply refs
   annotatingOpponent: false,
   finished: false,
-  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM stopwatch (play back-bar)
+  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar)
+  moveTimer: { running: false, elapsedMs: 0, anchor: 0 }, // GTM per-move stopwatch
+  stepTimes: [],              // GTM step index → ms spent before that reveal
+  lastMoveMs: null,           // duration of the immediately previous move
   stripOpen: false,
   userAnns: {},               // ply index → {eval: symbol|null, qual: glyph|null}
   pickMode: (function () {    // open-game prompt: 'gtm' | 'browse' — remembered
@@ -4658,10 +4690,12 @@ const state = {
   uploadedIdx: new Set(),     // game idx already uploaded from this device
   exportAfterUnlock: false,   // open the export overlay after password unlock
 };
-// ── GTM timer: elapsed stopwatch shown in the play back-bar ──
-// Auto-starts when a GTM game opens. Pause/resume by toggle; reset = zero AND
-// stop (the toggle then shows ▶ to start again from 0:00). Drift-free: elapsed
-// is derived from Date.now() deltas, the interval only repaints the display.
+// ── GTM timers: game clock + per-move clock in the play back-bar ──
+// Auto-start when a GTM game opens. The game clock measures the whole session;
+// the move clock zeroes on every reveal (the time spent guessing that move is
+// then shown as "Last" and stored in state.stepTimes for the move list).
+// Pause/resume and reset apply to both clocks. Drift-free: elapsed is derived
+// from Date.now() deltas, the interval only repaints the displays.
 let timerInterval = null;
 function fmtTimer(ms) {
   const total = Math.max(0, Math.floor((ms || 0) / 1000));
@@ -4671,52 +4705,96 @@ function fmtTimer(ms) {
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
 }
-function renderTimer() {
-  const disp = el('timerDisplay');
-  if (disp) disp.textContent = fmtTimer(state.timer.elapsedMs);
+function moveElapsed() {      // live elapsed of the current move clock
+  const t = state.moveTimer;
+  return t.elapsedMs + (t.running && t.anchor ? Date.now() - t.anchor : 0);
+}
+function renderTimers() {
+  const game = el('timerDisplay');
+  if (game) game.textContent = fmtTimer(state.timer.elapsedMs);
+  const move = el('moveDisplay');
+  if (move) move.textContent = fmtTimer(moveElapsed());
+  const last = el('lastDisplay');
+  if (last) last.textContent = state.lastMoveMs == null ? '\u2014' : fmtTimer(state.lastMoveMs);
   const btn = el('timerToggle');
   if (btn) {
     btn.textContent = state.timer.running ? '\u275A\u275A' : '\u25B6';
     btn.setAttribute('aria-label', state.timer.running ? 'pause timer' : 'start timer');
   }
 }
-function timerFold() {        // fold the running span into elapsedMs
-  if (state.timer.running && state.timer.anchor) {
-    state.timer.elapsedMs += Date.now() - state.timer.anchor;
+function tickTimers() {
+  const game = el('timerDisplay');
+  if (game && state.timer.running) {
+    game.textContent = fmtTimer(state.timer.elapsedMs + (Date.now() - state.timer.anchor));
   }
-  state.timer.anchor = Date.now();
+  const move = el('moveDisplay');
+  if (move && state.moveTimer.running) move.textContent = fmtTimer(moveElapsed());
+}
+function timerFold(t) {       // fold a running stopwatch into elapsedMs
+  if (t.running && t.anchor) t.elapsedMs += Date.now() - t.anchor;
+  t.anchor = Date.now();
 }
 function startTimer(restart) {
-  if (restart) state.timer.elapsedMs = 0;
-  state.timer.anchor = Date.now();
+  if (restart) {
+    state.timer.elapsedMs = 0;
+    state.moveTimer.elapsedMs = 0;
+    state.stepTimes = [];
+    state.lastMoveMs = null;
+  }
+  const now = Date.now();
+  state.timer.anchor = now;
   state.timer.running = true;
+  // no next guess after the final reveal (or once finished): leave move at 0
+  const hasNextGuess = !restart && !state.finished && state.stepIndex < state.totalSteps;
+  if (restart || hasNextGuess) {
+    state.moveTimer.anchor = now;
+    state.moveTimer.running = true;
+  } else {
+    state.moveTimer.elapsedMs = 0;
+    state.moveTimer.anchor = 0;
+    state.moveTimer.running = false;
+  }
   clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
-    if (!state.timer.running) return;
-    const d = el('timerDisplay');
-    if (d) d.textContent = fmtTimer(state.timer.elapsedMs + (Date.now() - state.timer.anchor));
-  }, 250);
-  renderTimer();
+  timerInterval = setInterval(tickTimers, 250);
+  renderTimers();
 }
 function pauseTimer() {
-  if (!state.timer.running) { renderTimer(); return; }
-  timerFold();
+  timerFold(state.timer);
+  timerFold(state.moveTimer);
   state.timer.running = false;
+  state.moveTimer.running = false;
   clearInterval(timerInterval);
   timerInterval = null;
-  renderTimer();
+  renderTimers();
 }
 function toggleTimer() {
   if (state.timer.running) pauseTimer();
   else startTimer(false);
 }
-function resetTimer() {       // zero + stop
+// recordMoveTime: freeze the time spent on `stepIndex`, expose it as "Last",
+// and zero the move clock. The caller restarts it for the next guess.
+function recordMoveTime(stepIndex) {
+  const ms = moveElapsed();
+  state.stepTimes[stepIndex] = ms;
+  state.lastMoveMs = ms;
+  state.moveTimer.elapsedMs = 0;
+  state.moveTimer.anchor = Date.now();
+  state.moveTimer.running = false;
+  renderTimers();
+}
+function resetTimer() {       // zero + stop both clocks, discard per-move times
   state.timer.running = false;
   state.timer.anchor = 0;
   state.timer.elapsedMs = 0;
+  state.moveTimer.running = false;
+  state.moveTimer.anchor = 0;
+  state.moveTimer.elapsedMs = 0;
+  state.stepTimes = [];
+  state.lastMoveMs = null;
   clearInterval(timerInterval);
   timerInterval = null;
-  renderTimer();
+  renderTimers();
+  if (state.game) renderMoves();
 }
 // Pure fns: `annTextFor` emits PGN NAG tokens (for export splicing);
 // `annDisplayFor` emits the display symbols/glyphs (for button + move list).
@@ -5510,6 +5588,8 @@ function startGame(g, side, keepAnns = false) {
   state.stepIndex = 0;
   state.finishing = false;
   state.finished = false;
+  state.stepTimes = [];
+  state.lastMoveMs = null;
   state.stripOpen = false;
   state.annotatingOpponent = false;
   el('sideLabel').textContent = 'Side: ' + (side === 'white' ? 'White' : 'Black');
@@ -5568,12 +5648,20 @@ function resultLabel(r) { return r && r !== '*' ? r : '(ongoing)'; }
 function advanceClick() {
   if (state.finished) return;
   if (state.stepIndex < state.totalSteps) {
+    recordMoveTime(state.stepIndex);   // time spent on the move being revealed
     state.stepIndex++;
     state.annotatingOpponent = false;
+    // next guess starts the per-move clock again; after the final reveal it
+    // stays at 0:00 (the next tap only finishes the game)
+    if (state.stepIndex < state.totalSteps && state.timer.running) {
+      state.moveTimer.elapsedMs = 0;
+      state.moveTimer.anchor = Date.now();
+      state.moveTimer.running = true;
+    }
     renderPlay(); syncDock();
   } else {
     state.finished = true;
-    pauseTimer();   // stop the clock when the game is complete
+    pauseTimer();   // stop both clocks when the game is complete
     el('mainPanel').classList.add('finished');
     renderPlay(); syncDock();
   }
@@ -5634,6 +5722,14 @@ function renderMoves() {
     c.onclick = (e) => { e.stopPropagation(); openPos(Number(c.dataset.pi)); };
   });
 }
+function stepTimeFor(p) {     // ms recorded for this ply when it was a guessed move
+  if (!p || !state.steps) return null;
+  for (let i = 0; i < state.steps.length; i++) {
+    const a = state.steps[i].answer;
+    if (a && a.pi === p.pi) return state.stepTimes[i] == null ? null : state.stepTimes[i];
+  }
+  return null;
+}
 function cellHtml(p) {
   const esc = (s) => String(s).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
   const u = state.userAnns[p.pi];
@@ -5642,7 +5738,9 @@ function cellHtml(p) {
     : '';
   const q = u ? `<span class="q"> ${esc(annDisplayFor(u))}</span>` : '';
   const cm = p.comment ? `<span class="cm">\u201C${esc(p.comment.slice(0, 60))}\u2026\u201D</span>` : '';
-  return `<span class="mv-cell" data-pi="${p.pi}">${esc(p.san)}${src}${q}${cm}</span>`;
+  const tm = stepTimeFor(p);
+  const time = tm == null ? '' : `<span class="mv-time">${fmtTimer(tm)}</span>`;
+  return `<span class="mv-cell" data-pi="${p.pi}">${esc(p.san)}${src}${q}${cm}${time}</span>`;
 }
 
 // ── Position modal (board diagram + Copy FEN) ──
@@ -7336,7 +7434,7 @@ async function boot() {
   const dirOverride = params.get('dir');
   if (dirOverride) state.collectionsBase = dirOverride.endsWith('/') ? dirOverride : dirOverride + '/';
   buildControls();
-  renderTimer();              // initial 0:00 / ▶ (paused) in the play back-bar
+  renderTimers();             // initial 0:00 / — / ▶ (paused) in the play back-bar
   show('view-collections');   // loads collections (show re-checks on every visit)
   // Version stamp: fixed constant + the server-provided build
   // time of the copy actually loaded (document.lastModified — HTTP

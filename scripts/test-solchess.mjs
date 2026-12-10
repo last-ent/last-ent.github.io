@@ -1,7 +1,7 @@
 // Regression harness for files/solchess/index.html — loads the two inline <script>
 // blocks into a DOM-less VM (boot() is skipped because `window` is undefined)
 // and exercises the pure core: mainline parse (GTM), full-variation tree
-// parse, flatten, navigation helpers, authoring (add/remove ply), and the
+// parse, mainline traversal, navigation helpers, authoring (add ply), and the
 // browse PGN export round-trip. Run: node scripts/test-solchess.mjs
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -13,7 +13,12 @@ if (scripts.length !== 2) {
   process.exit(1);
 }
 
-const ctx = vm.createContext({ console, setTimeout, clearTimeout });
+const ctx = vm.createContext({
+  console, setTimeout, clearTimeout,
+  // the app registers a global keydown listener at load time; the harness is
+  // DOM-less, so a no-op document stub keeps the pure core loadable
+  document: { addEventListener: () => {} },
+});
 try {
   vm.runInContext(scripts[0], ctx, { filename: 'solchess-engine.js' });
   vm.runInContext(scripts[1], ctx, { filename: 'solchess-app.js' });
@@ -51,11 +56,24 @@ const PGN2 = [
 
 console.log('load & globals');
 ok(typeof run('parseGameTree') === 'function', 'parseGameTree defined');
-ok(typeof run('flattenTree') === 'function', 'flattenTree defined');
 ok(typeof run('bAddPly') === 'function', 'bAddPly defined');
 ok(typeof run('browsePgnText') === 'function', 'browsePgnText defined');
 ok(run('Object.keys(BOARD_THEMES).length') >= 4, 'board themes present');
 ok(run('state.boardTheme') === 'wood', 'default board theme (sandbox-safe)');
+
+console.log('GTM per-move timer');
+ok(run('fmtTimer(0)') === '0:00', 'timer format 0:00');
+ok(run('fmtTimer(65000)') === '1:05', 'timer format 1:05');
+ok(run('fmtTimer(3661000)') === '1:01:01', 'timer format 1:01:01');
+ok(run('Array.isArray(state.stepTimes) && state.stepTimes.length === 0'), 'per-move times start empty');
+ok(run('state.lastMoveMs === null && state.moveTimer.running === false'), 'move clock starts idle');
+run('state.moveTimer.running = true; state.moveTimer.elapsedMs = 0; state.moveTimer.anchor = Date.now() - 5000;');
+ok(run('moveElapsed() >= 5000') && run('moveElapsed() < 6500'), 'moveElapsed folds the live span');
+run('state.moveTimer.running = false; state.moveTimer.anchor = 0; state.moveTimer.elapsedMs = 0;');
+run('state.steps = [{ answer: { pi: 2 }, after: null }]; state.stepTimes = [4200];');
+ok(run('stepTimeFor({ pi: 2 })') === 4200, 'step time lookup by guessed ply');
+ok(run('stepTimeFor({ pi: 3 })') === null, 'no step time for other plies');
+run('state.steps = []; state.stepTimes = [];');
 
 console.log('GTM mainline parser regression');
 run(`globalThis.__g = parsePgn(${JSON.stringify(PGN1)});`);
@@ -94,8 +112,6 @@ ok(run('__t2.root.children.map(c => c.san).join(",")') === 'e4,d4', 'root-level 
 ok(run('__t2.root.children[1].children.map(c => c.san).join(",")') === 'd5,Nf6', 'nested variation attaches to d4 (d5,Nf6)');
 ok(run('__t2.root.children[1].children[1].n') === 1 && run('__t2.root.children[1].children[1].turn') === 'b', 'Nf6 numbered 1...');
 ok(run('__t2.root.children[0].children[0].san') === 'e5', 'mainline resumes e5');
-run(`globalThis.__f2 = flattenTree(__t2.root).map(e => e.node.san + "@" + e.depth).join(",");`);
-ok(run('__f2') === 'e4@0,d4@1,d5@1,Nf6@2,e5@0', 'co-alternative order: ' + run('__f2'));
 
 console.log('lenient broken variation (mainline unaffected)');
 run(`globalThis.__lv = parseGameTree("1. e4 e5 (2... Nf6) 2. Nf3");`);
@@ -104,11 +120,11 @@ ok(run('__lv.root.children[0].children[0].children[0].san') === 'Nf3', 'mainline
 run(`globalThis.__lm = parseGameTree("1. e4 e5 2. Ke3");`);
 ok(run('__lm.error') === 'illegal move "Ke3"', 'broken MAINLINE still flags the error');
 
-console.log('flatten (book render order)');
-run('globalThis.__f = flattenTree(__t.root).map(e => e.node.san + "@" + e.depth).join(",");');
-ok(run('__f') === 'e4@0,e5@0,Nf3@0,f4@1,exf4@1,Nc6@0,Bb5@0', 'flatten order/depth: ' + run('__f'));
+console.log('mainline chain (browse move-list order)');
+run('globalThis.__f = []; { let x = __t.root; while (x) { if (x.san) __f.push(x.san); x = x.children[0] ?? null; } }');
+ok(run('__f.join(",")') === 'e4,e5,Nf3,Nc6,Bb5', 'mainline chain order: ' + run('__f.join(",")'));
 
-console.log('authoring (pure add/remove)');
+console.log('authoring (pure add)');
 run(`
   globalThis.__mv = (from, to) => new Chess().moves({ verbose: true }).find(m => m.from === from && m.to === to) || null;
   globalThis.__mvAt = (fen, from, to) => { const b = new Chess(); b.load(fen); return b.moves({ verbose: true }).find(m => m.from === from && m.to === to) || null; };
@@ -121,8 +137,6 @@ ok(run('__a2 === __a && __t.root.children.length') === 2, 'duplicate SAN deduped
 run('globalThis.__e4 = __t.root.children[0]; globalThis.__a3 = bAddPly(__e4, __mvAt(__e4.fen, "d7", "d5"));');
 ok(run('__a3 && __a3.san') === 'd5', 'authored d5 as black alternative after e4');
 ok(run('__e4.children.map(c => c.san).join(",")') === 'e5,d5', 'e4 children [e5, d5-alt]');
-run('globalThis.__rm = bRemovePly(__e4.children[1]);');
-ok(run('__rm === __e4 && __e4.children.length') === 1, 'removePly splices subtree');
 run('globalThis.__bad = bAddPly(__t.root, { from: "e2", to: "e5", san: "e5", promotion: undefined });');
 ok(run('__bad') === null, 'fabricated illegal move rejected');
 
