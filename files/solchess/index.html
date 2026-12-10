@@ -4273,6 +4273,7 @@ class Chess {
           <div class="fp-sub">
             <button class="chip" onclick="copyPgn()">Copy</button>
             <button class="chip" onclick="downloadPgn()">Download</button>
+            <button class="chip" onclick="shareToLichess()" title="Export to Lichess" aria-label="Export to Lichess">Lichess</button>
           </div>
         </div>
       </div>
@@ -4600,8 +4601,12 @@ class Chess {
 // game clock, and each guessed move's time is listed in the move table.
 // v2.17 = move clock derives from the game clock instead of its own anchor,
 // so the Move/Last/Game clocks tick in lockstep (no sub-second phase drift).
+// v2.18 = GTM finish dock gains an "Export to Lichess" chip: reuses the
+// collection-level Lichess export plumbed in v2.7 with the current game
+// pre-selected, jumping straight to the study name/visibility step (the
+// pending-intent resume restores it after the OAuth redirect).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.17';
+const SOLCHESS_VERSION = 'v2.18';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4691,6 +4696,7 @@ const state = {
   exStudyNames: null,         // cached existing-study names for the dup check
   uploadedIdx: new Set(),     // game idx already uploaded from this device
   exportAfterUnlock: false,   // open the export overlay after password unlock
+  exSingle: false,            // GTM single-game export: land on name/vis step (step 2)
 };
 // ── GTM timers: game clock + per-move clock in the play back-bar ──
 // Auto-start when a GTM game opens. The game clock measures the whole session;
@@ -5219,8 +5225,9 @@ async function submitPw(ev) {
   openFromRaw(id, text);
   if (state.exportAfterUnlock) {        // resume an interrupted Lichess export
     state.exportAfterUnlock = false;
+    const single = !!(state.pendingExportIntent && state.pendingExportIntent.single);
     restorePendingSelection();
-    openExport();
+    openExport(single);
   }
   return false;
 }
@@ -5589,7 +5596,7 @@ function startGame(g, side, keepAnns = false) {
   }
   if (!keepAnns) state.userAnns = {};
   const pairs = buildPairs(parsed.plies);
-  state.game = { ...parsed, title: g.title, raw: g.raw, pairs };
+  state.game = { ...parsed, title: g.title, raw: g.raw, pairs, idx: g.idx };
   const { steps } = buildSteps(pairs, side);
   if (!steps.length) {
     show('view-games');
@@ -5846,6 +5853,16 @@ function downloadPgn() {
   a.href = url; a.download = safePgnFilename();
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
+}
+// Single-game Lichess export from the finish dock: pre-select the current
+// game and reuse the collection-level export modal, straight to the
+// name/visibility step (openExport(true)). The idx maps back into
+// state.games; savePendingExportIntent already serializes the selection,
+// so an unauthenticated share resumes after the OAuth redirect.
+function shareToLichess() {
+  if (!state.game || state.game.idx == null || !state.games) return;
+  state.exportSel = new Set([state.game.idx]);
+  openExport(true);
 }
 function safePgnFilename() {
   const title = (state.game && state.game.title) || 'solchess';
@@ -7045,6 +7062,7 @@ function savePendingExportIntent() {
     sessionStorage.setItem(LS_EXPORT_PENDING, JSON.stringify({
       collection: state.currentCollectionName,
       encrypted: !!state.currentCollectionEncrypted,
+      single: !!state.exSingle,
       sel: [...state.exportSel],
     }));
   } catch { /* private mode */ }
@@ -7069,7 +7087,7 @@ async function resumePendingExport() {
     await openCollection(intent.collection, false);
     if (state.games && state.games.length) {
       restorePendingSelection();
-      openExport();
+      openExport(!!intent.single);
     }
   }
 }
@@ -7087,8 +7105,9 @@ function exportWarn(msg) {
   exportWarn.t = setTimeout(() => { e.hidden = true; }, 2800);
 }
 
-async function openExport() {
+async function openExport(single = false) {
   if (!state.games || !state.games.length) return;
+  state.exSingle = !!single;
   // token present but username unknown (e.g. restored storage): verify it.
   if (state.lichess.token && !state.lichess.user) {
     const me = await lichessApi('/api/account', state.lichess.token);
@@ -7102,12 +7121,15 @@ async function openExport() {
   if (!state.lichess.token) { savePendingExportIntent(); lichessLogin(); return; }
   loadUploaded();
   buildExportVis();
-  exShowStep(1);
   el('exMeta').textContent = `${state.currentCollectionName} \u00b7 ${state.games.length} game${state.games.length === 1 ? '' : 's'} \u00b7 @${state.lichess.user || 'lichess'}`;
   el('exSelAll').hidden = state.games.length > LICHESS.maxChapters;
   buildExportList();
   applyExportQuery();
   el('exportModal').hidden = false;
+  // single-game (GTM finish dock): skip the picker, straight to name/vis —
+  // unless the preselection didn't survive (empty), fall back to the picker.
+  if (single && state.exportSel.size) exportStep2();
+  else exShowStep(1);
 }
 function closeExport() { el('exportModal').hidden = true; }
 
@@ -7244,6 +7266,7 @@ function exportSelectedGames() {
   return orderGames(state.games).filter((g) => state.exportSel.has(g.idx));
 }
 function exportDefaultName(games) {
+  if (games.length === 1) return games[0].rowTitle || games[0].title || 'Game';
   const keys = new Set(games.map((g) => g.tournamentKey));
   if (keys.size === 1) return groupLabel(games[0]);
   return state.currentCollectionName || 'Collection';
@@ -7344,7 +7367,9 @@ async function exportUpload() {
   const sid = cre.data.id;
   const url = `https://lichess.org/study/${sid}`;
   prog.textContent = `Importing ${games.length} game${games.length === 1 ? '' : 's'}\u2026`;
-  const pgn = games.map((g) => g.raw).join('\n\n') + '\n';
+  // GTM single-game export carries the user's spliced NAG annotations (like
+  // Share/Copy/Download); collection exports upload the original PGN.
+  const pgn = games.map((g) => (state.exSingle && state.game && g.idx === state.game.idx) ? annotatedPgn() : g.raw).join('\n\n') + '\n';
   const imp = await lichessImportPgn(token, sid, pgn);
   if (!imp.ok) { exportUploadFail(imp, `Import failed (HTTP ${imp.status}).`, url); return; }
   if (imp.data && imp.data.error) { exportUploadFail(imp, `Lichess said: ${imp.data.error}`, url); return; }
