@@ -4598,8 +4598,10 @@ class Chess {
 // v2.16 = GTM per-move clock: a second stopwatch restarts on every reveal, the
 // previous move's duration stays visible beside the moving move clock and the
 // game clock, and each guessed move's time is listed in the move table.
+// v2.17 = move clock derives from the game clock instead of its own anchor,
+// so the Move/Last/Game clocks tick in lockstep (no sub-second phase drift).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.16';
+const SOLCHESS_VERSION = 'v2.17';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4662,7 +4664,7 @@ const state = {
   annotatingOpponent: false,
   finished: false,
   timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar)
-  moveTimer: { running: false, elapsedMs: 0, anchor: 0 }, // GTM per-move stopwatch
+  moveTimer: { active: false, startElapsedMs: 0 }, // GTM per-move clock, in game-clock elapsed units (no own anchor — lockstep with the game clock)
   stepTimes: [],              // GTM step index → ms spent before that reveal
   lastMoveMs: null,           // duration of the immediately previous move
   stripOpen: false,
@@ -4692,10 +4694,12 @@ const state = {
 };
 // ── GTM timers: game clock + per-move clock in the play back-bar ──
 // Auto-start when a GTM game opens. The game clock measures the whole session;
-// the move clock zeroes on every reveal (the time spent guessing that move is
-// then shown as "Last" and stored in state.stepTimes for the move list).
-// Pause/resume and reset apply to both clocks. Drift-free: elapsed is derived
-// from Date.now() deltas, the interval only repaints the displays.
+// the move clock is DERIVED from it (game elapsed − game elapsed at the last
+// reveal) rather than anchored separately, so the two clocks share one phase
+// and tick in lockstep — separate anchors drift up to a second apart every
+// time the reveal tap lands mid-second. Pause/resume and reset apply to both.
+// Drift-free: elapsed is derived from Date.now() deltas, the interval only
+// repaints the displays.
 let timerInterval = null;
 function fmtTimer(ms) {
   const total = Math.max(0, Math.floor((ms || 0) / 1000));
@@ -4705,13 +4709,17 @@ function fmtTimer(ms) {
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
 }
-function moveElapsed() {      // live elapsed of the current move clock
-  const t = state.moveTimer;
+function gameElapsed() {      // live elapsed of the game clock (the master clock)
+  const t = state.timer;
   return t.elapsedMs + (t.running && t.anchor ? Date.now() - t.anchor : 0);
+}
+function moveElapsed() {      // live elapsed of the current move, off the game clock
+  if (!state.moveTimer.active) return 0;
+  return Math.max(0, gameElapsed() - state.moveTimer.startElapsedMs);
 }
 function renderTimers() {
   const game = el('timerDisplay');
-  if (game) game.textContent = fmtTimer(state.timer.elapsedMs);
+  if (game) game.textContent = fmtTimer(gameElapsed());
   const move = el('moveDisplay');
   if (move) move.textContent = fmtTimer(moveElapsed());
   const last = el('lastDisplay');
@@ -4723,12 +4731,14 @@ function renderTimers() {
   }
 }
 function tickTimers() {
+  // one reading drives both displays: Game and Move always flip seconds together
+  const now = gameElapsed();
   const game = el('timerDisplay');
-  if (game && state.timer.running) {
-    game.textContent = fmtTimer(state.timer.elapsedMs + (Date.now() - state.timer.anchor));
-  }
+  if (game && state.timer.running) game.textContent = fmtTimer(now);
   const move = el('moveDisplay');
-  if (move && state.moveTimer.running) move.textContent = fmtTimer(moveElapsed());
+  if (move && state.moveTimer.active) {
+    move.textContent = fmtTimer(Math.max(0, now - state.moveTimer.startElapsedMs));
+  }
 }
 function timerFold(t) {       // fold a running stopwatch into elapsedMs
   if (t.running && t.anchor) t.elapsedMs += Date.now() - t.anchor;
@@ -4737,32 +4747,22 @@ function timerFold(t) {       // fold a running stopwatch into elapsedMs
 function startTimer(restart) {
   if (restart) {
     state.timer.elapsedMs = 0;
-    state.moveTimer.elapsedMs = 0;
+    state.moveTimer.startElapsedMs = 0;
+    state.moveTimer.active = true;   // first guess of the fresh game
     state.stepTimes = [];
     state.lastMoveMs = null;
   }
-  const now = Date.now();
-  state.timer.anchor = now;
+  // resume: the move clock needs no restart — it derives from the game clock,
+  // and moveTimer.active/startElapsedMs survived the pause untouched
+  state.timer.anchor = Date.now();
   state.timer.running = true;
-  // no next guess after the final reveal (or once finished): leave move at 0
-  const hasNextGuess = !restart && !state.finished && state.stepIndex < state.totalSteps;
-  if (restart || hasNextGuess) {
-    state.moveTimer.anchor = now;
-    state.moveTimer.running = true;
-  } else {
-    state.moveTimer.elapsedMs = 0;
-    state.moveTimer.anchor = 0;
-    state.moveTimer.running = false;
-  }
   clearInterval(timerInterval);
   timerInterval = setInterval(tickTimers, 250);
   renderTimers();
 }
 function pauseTimer() {
   timerFold(state.timer);
-  timerFold(state.moveTimer);
   state.timer.running = false;
-  state.moveTimer.running = false;
   clearInterval(timerInterval);
   timerInterval = null;
   renderTimers();
@@ -4771,24 +4771,25 @@ function toggleTimer() {
   if (state.timer.running) pauseTimer();
   else startTimer(false);
 }
-// recordMoveTime: freeze the time spent on `stepIndex`, expose it as "Last",
-// and zero the move clock. The caller restarts it for the next guess.
+// recordMoveTime: freeze the time spent on `stepIndex` (a difference of two
+// readings of the same game clock), expose it as "Last", and re-zero the move
+// clock by stamping the current game elapsed. The caller reactivates it for
+// the next guess.
 function recordMoveTime(stepIndex) {
-  const ms = moveElapsed();
+  const now = gameElapsed();
+  const ms = state.moveTimer.active ? Math.max(0, now - state.moveTimer.startElapsedMs) : 0;
   state.stepTimes[stepIndex] = ms;
   state.lastMoveMs = ms;
-  state.moveTimer.elapsedMs = 0;
-  state.moveTimer.anchor = Date.now();
-  state.moveTimer.running = false;
+  state.moveTimer.startElapsedMs = now;
+  state.moveTimer.active = false;
   renderTimers();
 }
 function resetTimer() {       // zero + stop both clocks, discard per-move times
   state.timer.running = false;
   state.timer.anchor = 0;
   state.timer.elapsedMs = 0;
-  state.moveTimer.running = false;
-  state.moveTimer.anchor = 0;
-  state.moveTimer.elapsedMs = 0;
+  state.moveTimer.startElapsedMs = 0;
+  state.moveTimer.active = !!state.game && !state.finished && state.stepIndex < state.totalSteps;
   state.stepTimes = [];
   state.lastMoveMs = null;
   clearInterval(timerInterval);
@@ -5665,13 +5666,10 @@ function advanceClick() {
     recordMoveTime(state.stepIndex);   // time spent on the move being revealed
     state.stepIndex++;
     state.annotatingOpponent = false;
-    // next guess starts the per-move clock again; after the final reveal it
-    // stays at 0:00 (the next tap only finishes the game)
-    if (state.stepIndex < state.totalSteps && state.timer.running) {
-      state.moveTimer.elapsedMs = 0;
-      state.moveTimer.anchor = Date.now();
-      state.moveTimer.running = true;
-    }
+    // next guess: reactivate the move clock (its zero is already stamped on
+    // the game clock by recordMoveTime); after the final reveal it stays
+    // inactive at 0:00 (the next tap only finishes the game)
+    if (state.stepIndex < state.totalSteps) state.moveTimer.active = true;
     renderPlay(); syncDock();
   } else {
     state.finished = true;
