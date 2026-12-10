@@ -4216,14 +4216,14 @@ class Chess {
       <span class="title">Play</span>
       <span class="spacer"></span>
       <span class="mini" id="sideLabel"></span>
-      <span class="timer" id="timerChip" title="Last move · current move · game clock">
-        <span class="timer-seg" title="Time spent on the previous move">
-          <span class="timer-lbl">Last</span>
-          <span class="timer-time timer-last" id="lastDisplay">&#8212;</span>
-        </span>
+      <span class="timer" id="timerChip" title="Current move · last move · game clock">
         <span class="timer-seg" title="Time on the current move">
           <span class="timer-lbl">Move</span>
           <span class="timer-time" id="moveDisplay">0:00</span>
+        </span>
+        <span class="timer-seg" title="Time spent on the previous move">
+          <span class="timer-lbl">Last</span>
+          <span class="timer-time timer-last" id="lastDisplay">&#8212;</span>
         </span>
         <span class="timer-seg" title="Game clock">
           <span class="timer-lbl">Game</span>
@@ -5028,6 +5028,13 @@ function listFromListing(html) {
     seen.add(id);
     out.push({ id, title: id, encrypted: isEnc });
   }
+  // preferred order: pinned first; anything unlisted keeps listing order
+  const PREFERRED = ['Lasker vs Tarrasch 1908'];
+  out.sort((a, b) => {
+    const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
+    if (pa >= 0 && pb >= 0) return pa - pb;
+    return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
+  });
   return out;
 }
 
@@ -5075,6 +5082,13 @@ async function loadCollections() {
         if (plain.length || encs.length) {
           names = plain.map((n) => ({ id: String(n), title: String(n) }))
             .concat(encs.map(String).map((id) => ({ id, title: id, encrypted: true })));
+          // pinned first; keep manifest order for the rest
+          const PREFERRED = ['Lasker vs Tarrasch 1908'];
+          names.sort((a, b) => {
+            const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
+            if (pa >= 0 && pb >= 0) return pa - pb;
+            return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
+          });
         }
       }
     } catch { /* no fallback either */ }
