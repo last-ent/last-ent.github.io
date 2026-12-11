@@ -5046,6 +5046,19 @@ async function syncSignOut() {
   syncRender();
 }
 
+// Guards a remote document that carries no data from winning the comparison.
+// (RTDB prunes empty objects, so an early `{games:{}}` write can leave a bare
+// `updatedAt` node that would otherwise overwrite real local marks.)
+function syncSanitizeRemote(entity, remote, localDoc) {
+  if (!remote) return remote;
+  if (entity === SYNC_PLAYED) {
+    const remoteGames = remote.games && Object.keys(remote.games).length;
+    const localGames = localDoc?.games && Object.keys(localDoc.games).length;
+    if (!remoteGames && localGames) return null;
+  }
+  return remote;
+}
+
 // Whole-document newest-wins (spec 026 MUST 12). Failures are non-fatal: the
 // entity stays pending and the app keeps working on local data.
 async function syncEntity(entity, localDoc) {
@@ -5056,7 +5069,7 @@ async function syncEntity(entity, localDoc) {
   let wrote = false;
   try {
     const snap = await get(ref(sync.db, path));
-    const remote = snap.exists() ? snap.val() : null;
+    const remote = syncSanitizeRemote(entity, snap.exists() ? snap.val() : null, localDoc);
     const choice = syncPickNewest(localDoc, remote);
     if (choice === 'remote') {
       delete sync.pending[entity];
