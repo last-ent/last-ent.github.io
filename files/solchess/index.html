@@ -4891,9 +4891,19 @@ function syncPickNewest(local, remote) {
   const l = syncTsMillis(local.updatedAt), r = syncTsMillis(remote.updatedAt);
   return r > l ? 'remote' : l > r ? 'local' : 'none';
 }
+// RTDB forbids ".", "#", "$", "/", "[", "]" inside object keys, so both parts
+// are percent-encoded and joined with "~" (which encodeURIComponent never emits).
+function syncSafeKeyPart(v) {
+  return encodeURIComponent(String(v == null ? '' : v).trim())
+    .replace(/\./g, '%2E')
+    .replace(/~/g, '%7E');
+}
 function playedKeyOf(collection, idx) {
-  if (!collection || idx == null || idx === '') return null;
-  return collection + '/' + idx;
+  if (collection == null || collection === '' || idx == null || idx === '') return null;
+  const c = syncSafeKeyPart(collection);
+  const g = syncSafeKeyPart(idx);
+  if (!c || !g) return null;
+  return c + '~' + g;
 }
 function playedLocal() {
   if (!sync.playedDoc) {
