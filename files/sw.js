@@ -10,7 +10,9 @@
 // v5: manifest offline-fallback responses are tagged 'x-solchess-cache' so
 // the page's sync toast can tell a fresh sync from a cached one.
 // v6: shell moved from /solchess.html to /solchess/ (directory URL).
-const VERSION = 'v6';
+// v7: cache name rotated for the spec 026 shell (session sync bar + Firebase
+//     config) so returning visitors don't keep serving a pre-026 shell.
+const VERSION = 'v7';
 const CACHE = 'solchess-' + VERSION;
 const SHELL = ['solchess/'];
 const JSON_URL = 'collections/collections.json';
