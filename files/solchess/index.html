@@ -4940,6 +4940,9 @@ function markPlayedKey(key, on) {
   sync.playedDoc = { ...doc, games, updatedAt: new Date().toISOString() };
   playedPersist();
   applyPlayedMarks();
+  if (on && sync.enabled && !sync.user) {
+    syncToast('Marked \u2014 sign in with Google (top) to sync across devices', 3200);
+  }
   syncFlushPlayed();
 }
 
@@ -4988,11 +4991,34 @@ function syncOnUserChange() {
   if (sync.user) {
     syncStateRestore();
     syncFlushPlayed();       // pull + newest-wins, then push if local is newer
+    syncWatchPlayed();       // live updates from other devices
     syncPullLichessToken();
   } else {
     sync.pending = {};
     syncStatePersist();
+    if (sync._playedOff) { sync._playedOff(); sync._playedOff = null; }
   }
+}
+
+// Live played-marks: another device's mark lands here without a reload.
+function syncWatchPlayed() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  const { ref, onValue } = sync.libs.database;
+  if (sync._playedOff) { sync._playedOff(); sync._playedOff = null; }
+  sync._playedOff = onValue(
+    ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_PLAYED),
+    (snap) => {
+      if (sync.pending[SYNC_PLAYED]) return;        // unsynced local edits win
+      const remote = snap.exists() ? snap.val() : null;
+      if (!remote) return;
+      if (syncPickNewest(sync.playedDoc || { games: {} }, remote) !== 'remote') return;
+      sync.playedDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      playedPersist();
+      applyPlayedMarks();
+      syncRender();
+    },
+    () => { /* permission/network error surfaces via the chip on the next write */ },
+  );
 }
 
 async function syncSignIn() {
@@ -5027,6 +5053,7 @@ async function syncEntity(entity, localDoc) {
   const { ref, get, set, serverTimestamp } = sync.libs.database;
   const path = 'users/' + sync.user.uid + '/' + entity;
   sync.busy = true; sync.error = null; syncRender();
+  let wrote = false;
   try {
     const snap = await get(ref(sync.db, path));
     const remote = snap.exists() ? snap.val() : null;
@@ -5038,12 +5065,19 @@ async function syncEntity(entity, localDoc) {
       return { doc: remote, source: 'remote' };
     }
     if (choice === 'local') {
-      await set(ref(sync.db, path), { ...localDoc, updatedAt: serverTimestamp() });
+      // Never push a document that carries no data: RTDB prunes empty objects,
+      // so `{games:{}}` would land as a bare `updatedAt` and later look like a
+      // newer, mark-less version worth adopting.
+      const payload = Object.keys(localDoc).filter((k) => k !== 'updatedAt');
+      if (payload.length) {
+        await set(ref(sync.db, path), { ...localDoc, updatedAt: serverTimestamp() });
+        wrote = true;
+      }
     }
     delete sync.pending[entity];
     sync.lastSynced[entity] = new Date().toISOString();
     syncStatePersist();
-    return { doc: localDoc, source: 'local' };
+    return { doc: localDoc, source: 'local', wrote };
   } catch (e) {
     sync.pending[entity] = true;
     sync.error = e;
@@ -5058,12 +5092,13 @@ async function syncEntity(entity, localDoc) {
 async function syncFlushPlayed() {
   if (!sync.enabled || !sync.user) return;
   const local = playedLocal();
-  const { doc, source } = await syncEntity(SYNC_PLAYED, local);
+  const { doc, source, wrote, error } = await syncEntity(SYNC_PLAYED, local);
+  if (error) return;
   if (source === 'remote' && doc) {
     sync.playedDoc = { games: doc.games || {}, updatedAt: doc.updatedAt ?? null };
     playedPersist();
     applyPlayedMarks();
-  } else if (doc) {
+  } else if (wrote) {
     sync.playedDoc = { ...sync.playedDoc, updatedAt: new Date().toISOString() };
     playedPersist();
   }
@@ -5180,18 +5215,26 @@ function syncMountUi() {
 
 function syncRender() {
   sync.status = syncComputeStatus();
+  if (sync.error && sync.error !== sync._loggedError) {
+    sync._loggedError = sync.error;
+    console.error('[solchess] session sync:', sync.error);
+  }
   if (!sync.ui) return;
   const { bar, chip, google, who, out, unlink, syncBtn, discard } = sync.ui;
   const on = sync.enabled;
   bar.hidden = !on;
   chip.dataset.status = sync.status;
-  chip.textContent = SYNC_LABEL[sync.status] || sync.status;
+  const reason = sync.error ? (sync.error.code || sync.error.name || 'error') : '';
+  chip.textContent = (SYNC_LABEL[sync.status] || sync.status) + (sync.status === 'failed' && reason ? ' \u00b7 ' + reason : '');
   chip.title = sync.error ? String(sync.error.message || sync.error) : '';
   google.hidden = !on || !!sync.user;
   who.hidden = !on || !sync.user;
   out.hidden = !on || !sync.user;
   who.textContent = sync.user ? (sync.user.displayName || sync.user.email || sync.user.uid || '') : '';
   unlink.hidden = !on || !sync.user;
+  unlink.textContent = state.lichess.user
+    ? 'Disconnect Lichess (' + state.lichess.user + ')'
+    : 'Disconnect Lichess';
   syncBtn.hidden = !on || !sync.user || !syncAnyPending();
   discard.hidden = !on || !syncAnyPending();
 }
@@ -5214,6 +5257,17 @@ function syncInit() {
   syncStateRestore();
   syncMountUi();
   syncRender();
+  // Console handle for diagnosing a failed sync without a rebuild.
+  if (typeof window !== 'undefined') {
+    window.__solchessSync = {
+      state: sync,
+      status: () => syncComputeStatus(),
+      played: () => playedLocal(),
+      flush: () => syncFlushPlayed(),
+      pull: () => syncOnUserChange(),
+      error: () => sync.error,
+    };
+  }
   if (sync.enabled) syncBoot();
 }
 
@@ -5462,39 +5516,42 @@ async function loadCollections() {
   syncToast('Syncing\u2026', 0);
   let names = null;
   let via = 'fresh';
+  // collections.json first: GitHub Pages serves no directory listings, so
+  // probing `/collections/` there always 404s (a console error users misread as
+  // a sync failure). The listing stays as the dev-server / no-manifest fallback.
   try {
-    const res = await fetch(state.collectionsBase);
+    const res = await fetch(state.collectionsBase + 'collections.json');
     if (res.ok) {
-      names = listFromListing(await res.text());
-      if (!names.length) names = null;        // e.g. a 404 page served with HTTP 200
+      if (res.headers.get('x-solchess-cache')) via = 'cached';   // SW offline fallback
+      const data = JSON.parse(await res.text());
+      const arr = Array.isArray(data) ? data : data.collections;
+      const plain = Array.isArray(arr) ? arr : [];
+      const encs = (!Array.isArray(data) && Array.isArray(data.encrypted)) ? data.encrypted : [];
+      if (plain.length || encs.length) {
+        names = plain.map((n) => ({ id: String(n), title: String(n) }))
+          .concat(encs.map(String).map((id) => ({ id, title: id, encrypted: true })));
+        // pinned first; keep manifest order for the rest
+        const PREFERRED = ['Lasker vs Tarrasch 1908'];
+        names.sort((a, b) => {
+          const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
+          if (pa >= 0 && pb >= 0) return pa - pb;
+          return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
+        });
+      }
     }
-  } catch { /* listing unavailable */ }
+  } catch { /* no manifest */ }
   if (!names) {
     try {
-      const res = await fetch(state.collectionsBase + 'collections.json');
+      const res = await fetch(state.collectionsBase);
       if (res.ok) {
-        if (res.headers.get('x-solchess-cache')) via = 'cached';   // SW offline fallback
-        const data = JSON.parse(await res.text());
-        const arr = Array.isArray(data) ? data : data.collections;
-        const plain = Array.isArray(arr) ? arr : [];
-        const encs = (!Array.isArray(data) && Array.isArray(data.encrypted)) ? data.encrypted : [];
-        if (plain.length || encs.length) {
-          names = plain.map((n) => ({ id: String(n), title: String(n) }))
-            .concat(encs.map(String).map((id) => ({ id, title: id, encrypted: true })));
-          // pinned first; keep manifest order for the rest
-          const PREFERRED = ['Lasker vs Tarrasch 1908'];
-          names.sort((a, b) => {
-            const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
-            if (pa >= 0 && pb >= 0) return pa - pb;
-            return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
-          });
-        }
+        names = listFromListing(await res.text());
+        if (!names.length) names = null;        // e.g. a 404 page served with HTTP 200
       }
-    } catch { /* no fallback either */ }
+    } catch { /* listing unavailable */ }
   }
   state.collections = names || [];
   const n = state.collections.length;
-  if (!names) syncToast('\u2717 Sync failed \u2014 no collections', 4000);
+  if (!names) syncToast('\u2717 Collections unavailable', 4000);
   else if (via === 'cached') syncToast('\u26A0 Offline \u00b7 ' + n + ' cached collection' + (n === 1 ? '' : 's'), 4000);
   else syncToast('\u2713 Synced \u00b7 ' + n + ' collection' + (n === 1 ? '' : 's'), 2500);
   renderCollections();
