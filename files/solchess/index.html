@@ -4850,10 +4850,15 @@ const el = (id) => document.getElementById(id);
 //   lichess-auth  — the Lichess token, so a second device is logged in already
 // Signed out this block makes NO network calls and the app behaves exactly as
 // before (localStorage is the source of truth; RTDB is a best-effort mirror).
-const SYNC_SDK_VERSION = '10.14.1';
+const SYNC_SDK_VERSION = '13.5.0';
 // Public Firebase Web Config — committed on purpose (it is not a secret).
-// Fill in from the Firebase console to switch the feature on.
-const SYNC_CONFIG = { apiKey: '', authDomain: '', databaseURL: '', projectId: '', appId: '' };
+const SYNC_CONFIG = {
+  apiKey: 'AIzaSyAqvbZtbvJyUcF-Qj5iqnnzfksA4L58MPU',
+  authDomain: 'solchess-v1.firebaseapp.com',
+  databaseURL: 'https://solchess-v1-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'solchess-v1',
+  appId: '1:230537553194:web:c9d63bb4b958bbdf2aea53',
+};
 const SYNC_PLAYED = 'played-games';
 const SYNC_LICHESS = 'lichess-auth';
 const LS_PLAYED = 'solchess.played';
