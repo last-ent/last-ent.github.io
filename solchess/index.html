@@ -68,6 +68,22 @@
   .g-row .g-meta { color: #666; font-size: 0.78rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .g-row.broken { border-color: #7a3333; }
   .g-row.broken .g-meta { color: #c07a6a; }
+  /* spec 026: a played-through game is dimmed + checkmarked (toggle to unmark) */
+  .g-row.played { opacity: 0.5; }
+  .g-row.played:hover { opacity: 0.8; }
+  .g-row .g-check { flex: 0 0 auto; border: 0; background: none; color: #7bb36a; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .g-row .g-check:hover { color: #b6e0a4; }
+  /* spec 026: session sync bar (Google sign-in / status / Sync / Discard) */
+  .ss-bar{display:inline-flex;align-items:center;gap:.4rem;font-size:.78rem;flex-wrap:wrap;margin:.5rem 0 0}
+  .ss-chip{border:1px solid currentColor;border-radius:999px;padding:.1rem .5rem;opacity:.7;white-space:nowrap}
+  .ss-chip[data-status="synced"]{opacity:.85}
+  .ss-chip[data-status="syncing"]{opacity:.6}
+  .ss-chip[data-status="failed"]{color:#e26d5c;opacity:1}
+  .ss-chip[data-status="pending"]{color:#d8a657;opacity:1}
+  .ss-bar button{font:inherit;font-size:.78rem;cursor:pointer;border:1px solid currentColor;background:transparent;color:inherit;border-radius:.35rem;padding:.1rem .45rem;opacity:.85}
+  .ss-bar button:hover{opacity:1}
+  .ss-bar [hidden]{display:none!important}
+  .ss-who{opacity:.7;max-width:10rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .chev { color: #555; font-size: 1.2rem; flex-shrink: 0; }
   .mini-toggle {
     padding: 6px 10px; background: #2a2a2a; color: #999; border: 1px solid #444; border-radius: 8px;
@@ -4155,6 +4171,7 @@ class Chess {
   <!-- VIEW 1: COLLECTIONS -->
   <section class="view" id="view-collections">
     <h1>Solitaire Chess</h1>
+    <div id="sessionBar"></div>
     <a class="card grader-link" href="/curator/">
       <div class="c-title">Lichess Curator</div>
       <div class="c-meta">Harvest tagged positions into per-type Lichess collections</div>
@@ -4273,6 +4290,7 @@ class Chess {
           <div class="fp-sub">
             <button class="chip" onclick="copyPgn()">Copy</button>
             <button class="chip" onclick="downloadPgn()">Download</button>
+            <button class="chip" onclick="shareToLichess()" title="Export to Lichess" aria-label="Export to Lichess">Lichess</button>
           </div>
         </div>
       </div>
@@ -4600,8 +4618,12 @@ class Chess {
 // game clock, and each guessed move's time is listed in the move table.
 // v2.17 = move clock derives from the game clock instead of its own anchor,
 // so the Move/Last/Game clocks tick in lockstep (no sub-second phase drift).
+// v2.18 = GTM finish dock gains an "Export to Lichess" chip: reuses the
+// collection-level Lichess export plumbed in v2.7 with the current game
+// pre-selected, jumping straight to the study name/visibility step (the
+// pending-intent resume restores it after the OAuth redirect).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.17';
+const SOLCHESS_VERSION = 'v2.18';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4691,6 +4713,7 @@ const state = {
   exStudyNames: null,         // cached existing-study names for the dup check
   uploadedIdx: new Set(),     // game idx already uploaded from this device
   exportAfterUnlock: false,   // open the export overlay after password unlock
+  exSingle: false,            // GTM single-game export: land on name/vis step (step 2)
 };
 // ── GTM timers: game clock + per-move clock in the play back-bar ──
 // Auto-start when a GTM game opens. The game clock measures the whole session;
@@ -4819,6 +4842,381 @@ function fmtAnn(plyIdx) {
 }
 
 const el = (id) => document.getElementById(id);
+
+// ── spec 026: cross-device session sync ────────────────────────────────────
+// Google sign-in (Firebase Auth) + Realtime Database, mirroring the canonical
+// core in solchess/shared/solchess-sync.js. Two blobs live under users/{uid}/:
+//   played-games  — the collection games played through (reversible marks)
+//   lichess-auth  — the Lichess token, so a second device is logged in already
+// Signed out this block makes NO network calls and the app behaves exactly as
+// before (localStorage is the source of truth; RTDB is a best-effort mirror).
+const SYNC_SDK_VERSION = '13.5.0';
+// Public Firebase Web Config — committed on purpose (it is not a secret).
+const SYNC_CONFIG = {
+  apiKey: 'AIzaSyAqvbZtbvJyUcF-Qj5iqnnzfksA4L58MPU',
+  authDomain: 'solchess-v1.firebaseapp.com',
+  databaseURL: 'https://solchess-v1-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'solchess-v1',
+  appId: '1:230537553194:web:c9d63bb4b958bbdf2aea53',
+};
+const SYNC_PLAYED = 'played-games';
+const SYNC_LICHESS = 'lichess-auth';
+const LS_PLAYED = 'solchess.played';
+const LS_SYNC = 'solchess.session';
+const SYNC_LABEL = { off: 'Sync off', 'local-only': 'Local only', syncing: 'Syncing…', pending: 'Pending', failed: 'Sync failed', synced: 'Synced' };
+
+const sync = {
+  enabled: !!(SYNC_CONFIG.apiKey && SYNC_CONFIG.databaseURL),
+  libs: null, auth: null, db: null, user: null,
+  busy: false, error: null, status: 'off',
+  pending: {}, lastSynced: {},
+  ui: null,
+  playedDoc: null,
+};
+
+function syncTsMillis(v) {
+  if (v == null) return 0;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v === 'string') { const n = Date.parse(v); return Number.isFinite(n) ? n : 0; }
+  if (typeof v === 'object') {
+    if (typeof v.seconds === 'number') return v.seconds * 1000;
+    if (typeof v.ms === 'number') return Number.isFinite(v.ms) ? v.ms : 0;
+    if (typeof v['.sv'] === 'string') return Infinity;
+  }
+  return 0;
+}
+function syncPickNewest(local, remote) {
+  if (!remote) return local ? 'local' : 'none';
+  if (!local) return 'remote';
+  const l = syncTsMillis(local.updatedAt), r = syncTsMillis(remote.updatedAt);
+  return r > l ? 'remote' : l > r ? 'local' : 'none';
+}
+function playedKeyOf(collection, idx) {
+  if (!collection || idx == null || idx === '') return null;
+  return collection + '/' + idx;
+}
+function playedLocal() {
+  if (!sync.playedDoc) {
+    try { sync.playedDoc = JSON.parse(localStorage.getItem(LS_PLAYED) || 'null') || { games: {} }; }
+    catch { sync.playedDoc = { games: {} }; }
+    if (!sync.playedDoc.games) sync.playedDoc.games = {};
+  }
+  return sync.playedDoc;
+}
+function playedPersist() {
+  try { localStorage.setItem(LS_PLAYED, JSON.stringify(sync.playedDoc)); } catch { /* private mode */ }
+}
+function isPlayedKey(key) { return !!(key && playedLocal().games[key]); }
+function syncStatePersist() {
+  try { localStorage.setItem(LS_SYNC, JSON.stringify({ pending: sync.pending, lastSynced: sync.lastSynced })); } catch { /* private mode */ }
+}
+function syncStateRestore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_SYNC) || 'null');
+    sync.pending = { ...(raw?.pending || {}) };
+    sync.lastSynced = { ...(raw?.lastSynced || {}) };
+  } catch { /* private mode */ }
+}
+function syncAnyPending() { return Object.keys(sync.pending).length > 0; }
+function syncComputeStatus() {
+  if (!sync.enabled) return 'off';
+  if (!sync.user) return 'local-only';
+  if (sync.busy) return 'syncing';
+  if (sync.error) return 'failed';
+  if (syncAnyPending()) return 'pending';
+  return 'synced';
+}
+
+// Mark / unmark one collection game (spec 026 MUST 4). Local first, then a
+// fire-and-forget push — the UI never waits on the network.
+function markPlayedKey(key, on) {
+  if (!key) return;
+  const doc = playedLocal();
+  const games = { ...(doc.games || {}) };
+  if (on) games[key] = { completedAt: new Date().toISOString() };
+  else delete games[key];
+  // A local mark/unmark always becomes the newest version (so it wins the
+  // newest-wins reconcile and is actually pushed).
+  sync.playedDoc = { ...doc, games, updatedAt: new Date().toISOString() };
+  playedPersist();
+  applyPlayedMarks();
+  syncFlushPlayed();
+}
+
+// The game currently open came from this collection (paste/history games have
+// no collection name → no mark).
+function currentGamePlayedKey() {
+  if (!state.game || !state.currentCollectionName) return null;
+  return playedKeyOf(state.currentCollectionName, state.game.idx);
+}
+
+async function syncLoadSdk() {
+  if (sync.libs) return sync.libs;
+  const base = 'https://www.gstatic.com/firebasejs/' + SYNC_SDK_VERSION;
+  const [app, auth, database] = await Promise.all([
+    import(base + '/firebase-app.js'),
+    import(base + '/firebase-auth.js'),
+    import(base + '/firebase-database.js'),
+  ]);
+  sync.libs = { app, auth, database };
+  return sync.libs;
+}
+
+async function syncBoot() {
+  if (!sync.enabled) return null;
+  try {
+    const libs = await syncLoadSdk();
+    const app = libs.app.getApps().length ? libs.app.getApp() : libs.app.initializeApp(SYNC_CONFIG);
+    sync.auth = libs.auth.getAuth(app);
+    sync.db = libs.database.getDatabase(app);
+    libs.auth.onAuthStateChanged(sync.auth, (u) => {
+      const changed = (u?.uid ?? null) !== (sync.user?.uid ?? null);
+      sync.user = u || null;
+      if (changed) syncOnUserChange();
+      syncRender();
+    });
+    try { await libs.auth.getRedirectResult(sync.auth); } catch { /* nothing pending */ }
+    return sync;
+  } catch (e) {
+    sync.error = e;
+    syncRender();
+    return null;
+  }
+}
+
+function syncOnUserChange() {
+  if (sync.user) {
+    syncStateRestore();
+    syncFlushPlayed();       // pull + newest-wins, then push if local is newer
+    syncPullLichessToken();
+  } else {
+    sync.pending = {};
+    syncStatePersist();
+  }
+}
+
+async function syncSignIn() {
+  if (!sync.enabled) return;
+  await syncBoot();
+  if (!sync.auth) return;
+  const provider = new sync.libs.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    await sync.libs.auth.signInWithPopup(sync.auth, provider);
+  } catch (e) {
+    const code = e?.code || '';
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await sync.libs.auth.signInWithRedirect(sync.auth, provider);
+      return;
+    }
+    if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') throw e;
+  }
+}
+
+async function syncSignOut() {
+  sync.pending = {};
+  syncStatePersist();
+  if (sync.auth) await sync.libs.auth.signOut(sync.auth).catch(() => {});
+  syncRender();
+}
+
+// Whole-document newest-wins (spec 026 MUST 12). Failures are non-fatal: the
+// entity stays pending and the app keeps working on local data.
+async function syncEntity(entity, localDoc) {
+  if (!sync.enabled || !sync.user || !sync.db) return { doc: localDoc, source: 'local' };
+  const { ref, get, set, serverTimestamp } = sync.libs.database;
+  const path = 'users/' + sync.user.uid + '/' + entity;
+  sync.busy = true; sync.error = null; syncRender();
+  try {
+    const snap = await get(ref(sync.db, path));
+    const remote = snap.exists() ? snap.val() : null;
+    const choice = syncPickNewest(localDoc, remote);
+    if (choice === 'remote') {
+      delete sync.pending[entity];
+      sync.lastSynced[entity] = new Date().toISOString();
+      syncStatePersist();
+      return { doc: remote, source: 'remote' };
+    }
+    if (choice === 'local') {
+      await set(ref(sync.db, path), { ...localDoc, updatedAt: serverTimestamp() });
+    }
+    delete sync.pending[entity];
+    sync.lastSynced[entity] = new Date().toISOString();
+    syncStatePersist();
+    return { doc: localDoc, source: 'local' };
+  } catch (e) {
+    sync.pending[entity] = true;
+    sync.error = e;
+    syncStatePersist();
+    return { doc: localDoc, source: 'local', error: e };
+  } finally {
+    sync.busy = false;
+    syncRender();
+  }
+}
+
+async function syncFlushPlayed() {
+  if (!sync.enabled || !sync.user) return;
+  const local = playedLocal();
+  const { doc, source } = await syncEntity(SYNC_PLAYED, local);
+  if (source === 'remote' && doc) {
+    sync.playedDoc = { games: doc.games || {}, updatedAt: doc.updatedAt ?? null };
+    playedPersist();
+    applyPlayedMarks();
+  } else if (doc) {
+    sync.playedDoc = { ...sync.playedDoc, updatedAt: new Date().toISOString() };
+    playedPersist();
+  }
+}
+
+// Discard (spec 026 MUST 14): drop unconfirmed local changes, adopt the remote
+// state. Played marks: adopt the remote document wholesale (unmark-safe).
+async function syncDiscardPlayed() {
+  delete sync.pending[SYNC_PLAYED];
+  syncStatePersist();
+  if (!sync.enabled || !sync.user || !sync.db) { syncRender(); return; }
+  const { ref, get } = sync.libs.database;
+  try {
+    const snap = await get(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_PLAYED));
+    const remote = snap.exists() ? snap.val() : null;
+    if (remote) {
+      sync.playedDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      playedPersist();
+      applyPlayedMarks();
+    }
+  } catch (e) { sync.error = e; }
+  syncRender();
+}
+
+// ── Lichess credential mirror ──────────────────────────────────────────────
+// A fresh login always wins (a credential action, not a data merge).
+async function syncPushLichessToken() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  if (!state.lichess.token) return;
+  const { ref, set, serverTimestamp } = sync.libs.database;
+  const path = 'users/' + sync.user.uid + '/' + SYNC_LICHESS;
+  try {
+    await set(ref(sync.db, path), {
+      access_token: state.lichess.token,
+      username: state.lichess.user || null,
+      updatedAt: serverTimestamp(),
+    });
+    delete sync.pending[SYNC_LICHESS];
+    sync.lastSynced[SYNC_LICHESS] = new Date().toISOString();
+    syncStatePersist();
+  } catch (e) {
+    sync.pending[SYNC_LICHESS] = true;
+    sync.error = e;
+    syncStatePersist();
+  }
+  syncRender();
+}
+
+async function syncPullLichessToken() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  if (state.lichess.token) return;                      // a local login wins
+  const { ref, get, remove } = sync.libs.database;
+  try {
+    const snap = await get(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_LICHESS));
+    const remote = snap.exists() ? snap.val() : null;
+    if (!remote?.access_token) return;
+    const me = await lichessApi('/api/account', remote.access_token);
+    if (!me.ok) {                                       // stale / revoked → drop it
+      await remove(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_LICHESS)).catch(() => {});
+      return;
+    }
+    state.lichess.token = remote.access_token;
+    state.lichess.user = me.data?.username || remote.username || null;
+    try {
+      localStorage.setItem(LS_LICHESS_TOKEN, state.lichess.token);
+      if (state.lichess.user) localStorage.setItem(LS_LICHESS_USER, state.lichess.user);
+    } catch { /* private mode */ }
+    syncToast('\u2713 Lichess restored on this device', 2500);
+  } catch (e) { sync.error = e; }
+  syncRender();
+}
+
+async function syncDisconnectLichess() {
+  if (sync.enabled && sync.user && sync.db) {
+    const { ref, remove } = sync.libs.database;
+    await remove(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_LICHESS)).catch(() => {});
+  }
+  await lichessLogout(true);                            // revoke + local clear
+  syncRender();
+}
+
+// ── Session bar UI ─────────────────────────────────────────────────────────
+function syncMk(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function syncMountUi() {
+  const mount = el('sessionBar');
+  if (!mount || sync.ui) return;
+  const bar = syncMk('div', 'ss-bar');
+  const chip = syncMk('span', 'ss-chip', SYNC_LABEL.off);
+  const google = syncMk('button', 'ss-google', 'Sign in with Google');
+  const who = syncMk('span', 'ss-who');
+  const out = syncMk('button', 'ss-out', 'Sign out');
+  const unlink = syncMk('button', 'ss-unlink', 'Disconnect Lichess');
+  const syncBtn = syncMk('button', 'ss-sync', 'Sync');
+  const discard = syncMk('button', 'ss-discard', 'Discard');
+  for (const b of [google, out, unlink, syncBtn, discard]) b.type = 'button';
+  bar.append(chip, google, who, out, unlink, syncBtn, discard);
+  mount.appendChild(bar);
+
+  google.onclick = () => syncSignIn().catch((e) => { sync.error = e; syncRender(); });
+  out.onclick = () => syncSignOut();
+  unlink.onclick = () => syncDisconnectLichess();
+  syncBtn.onclick = () => syncFlushPlayed();
+  discard.onclick = () => syncDiscardPlayed();
+
+  sync.ui = { bar, chip, google, who, out, unlink, syncBtn, discard };
+  syncRender();
+}
+
+function syncRender() {
+  sync.status = syncComputeStatus();
+  if (!sync.ui) return;
+  const { bar, chip, google, who, out, unlink, syncBtn, discard } = sync.ui;
+  const on = sync.enabled;
+  bar.hidden = !on;
+  chip.dataset.status = sync.status;
+  chip.textContent = SYNC_LABEL[sync.status] || sync.status;
+  chip.title = sync.error ? String(sync.error.message || sync.error) : '';
+  google.hidden = !on || !!sync.user;
+  who.hidden = !on || !sync.user;
+  out.hidden = !on || !sync.user;
+  who.textContent = sync.user ? (sync.user.displayName || sync.user.email || sync.user.uid || '') : '';
+  unlink.hidden = !on || !sync.user;
+  syncBtn.hidden = !on || !sync.user || !syncAnyPending();
+  discard.hidden = !on || !syncAnyPending();
+}
+
+// ── Collection rows ────────────────────────────────────────────────────────
+// Keeps the checkmark + dimming in sync with the (possibly just hydrated) set.
+function applyPlayedMarks() {
+  if (!state.rows) return;
+  for (const entry of state.rows) {
+    const { row, game } = entry;
+    const key = playedKeyOf(state.currentCollectionName, game.idx);
+    const on = isPlayedKey(key);
+    row.classList.toggle('played', on);
+    const chk = row.querySelector('.g-check');
+    if (chk) chk.hidden = !on;
+  }
+}
+
+function syncInit() {
+  syncStateRestore();
+  syncMountUi();
+  syncRender();
+  if (sync.enabled) syncBoot();
+}
+
 
 // ── View switching ──
 function show(id) {
@@ -5219,8 +5617,9 @@ async function submitPw(ev) {
   openFromRaw(id, text);
   if (state.exportAfterUnlock) {        // resume an interrupted Lichess export
     state.exportAfterUnlock = false;
+    const single = !!(state.pendingExportIntent && state.pendingExportIntent.single);
     restorePendingSelection();
-    openExport();
+    openExport(single);
   }
   return false;
 }
@@ -5287,7 +5686,23 @@ function makeGameRow(g) {
   const m = document.createElement('div'); m.className = 'g-meta'; m.textContent = rowMeta(g, state.orderMode);
   info.appendChild(t); info.appendChild(m);
   const c = document.createElement('span'); c.className = 'chev'; c.textContent = '\u203a';
-  row.appendChild(info); row.appendChild(c);
+  // spec 026: played-through marks (dim + checkmark, click toggles unmark)
+  const key = playedKeyOf(state.currentCollectionName, g.idx);
+  const played = isPlayedKey(key);
+  if (played) row.classList.add('played');
+  const chk = document.createElement('button');
+  chk.type = 'button';
+  chk.className = 'g-check';
+  chk.textContent = '\u2713';
+  chk.title = 'Played through — click to mark as unplayed';
+  chk.hidden = !played;
+  chk.onclick = (ev) => {
+    ev.stopPropagation();
+    markPlayedKey(key, !isPlayedKey(key));
+  };
+  row.appendChild(info);
+  row.appendChild(chk);
+  row.appendChild(c);
   row.onclick = () => promptSide(g);
   return row;
 }
@@ -5589,7 +6004,7 @@ function startGame(g, side, keepAnns = false) {
   }
   if (!keepAnns) state.userAnns = {};
   const pairs = buildPairs(parsed.plies);
-  state.game = { ...parsed, title: g.title, raw: g.raw, pairs };
+  state.game = { ...parsed, title: g.title, raw: g.raw, pairs, idx: g.idx };
   const { steps } = buildSteps(pairs, side);
   if (!steps.length) {
     show('view-games');
@@ -5675,6 +6090,8 @@ function advanceClick() {
     state.finished = true;
     pauseTimer();   // stop both clocks when the game is complete
     el('mainPanel').classList.add('finished');
+    // spec 026: start→finish on a collection game records the played mark
+    markPlayedKey(currentGamePlayedKey(), true);
     renderPlay(); syncDock();
   }
 }
@@ -5846,6 +6263,16 @@ function downloadPgn() {
   a.href = url; a.download = safePgnFilename();
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
+}
+// Single-game Lichess export from the finish dock: pre-select the current
+// game and reuse the collection-level export modal, straight to the
+// name/visibility step (openExport(true)). The idx maps back into
+// state.games; savePendingExportIntent already serializes the selection,
+// so an unauthenticated share resumes after the OAuth redirect.
+function shareToLichess() {
+  if (!state.game || state.game.idx == null || !state.games) return;
+  state.exportSel = new Set([state.game.idx]);
+  openExport(true);
 }
 function safePgnFilename() {
   const title = (state.game && state.game.title) || 'solchess';
@@ -6957,6 +7384,7 @@ async function handleOAuthReturn() {
     } else {
       syncToast('\u2713 Lichess connected', 2500);
     }
+    syncPushLichessToken();   // spec 026: mirror the token for other devices
   } catch (e) {
     await lichessLogout(false);
     syncToast('\u2717 Lichess login failed', 4000);
@@ -7045,6 +7473,7 @@ function savePendingExportIntent() {
     sessionStorage.setItem(LS_EXPORT_PENDING, JSON.stringify({
       collection: state.currentCollectionName,
       encrypted: !!state.currentCollectionEncrypted,
+      single: !!state.exSingle,
       sel: [...state.exportSel],
     }));
   } catch { /* private mode */ }
@@ -7069,7 +7498,7 @@ async function resumePendingExport() {
     await openCollection(intent.collection, false);
     if (state.games && state.games.length) {
       restorePendingSelection();
-      openExport();
+      openExport(!!intent.single);
     }
   }
 }
@@ -7087,8 +7516,9 @@ function exportWarn(msg) {
   exportWarn.t = setTimeout(() => { e.hidden = true; }, 2800);
 }
 
-async function openExport() {
+async function openExport(single = false) {
   if (!state.games || !state.games.length) return;
+  state.exSingle = !!single;
   // token present but username unknown (e.g. restored storage): verify it.
   if (state.lichess.token && !state.lichess.user) {
     const me = await lichessApi('/api/account', state.lichess.token);
@@ -7102,12 +7532,15 @@ async function openExport() {
   if (!state.lichess.token) { savePendingExportIntent(); lichessLogin(); return; }
   loadUploaded();
   buildExportVis();
-  exShowStep(1);
   el('exMeta').textContent = `${state.currentCollectionName} \u00b7 ${state.games.length} game${state.games.length === 1 ? '' : 's'} \u00b7 @${state.lichess.user || 'lichess'}`;
   el('exSelAll').hidden = state.games.length > LICHESS.maxChapters;
   buildExportList();
   applyExportQuery();
   el('exportModal').hidden = false;
+  // single-game (GTM finish dock): skip the picker, straight to name/vis —
+  // unless the preselection didn't survive (empty), fall back to the picker.
+  if (single && state.exportSel.size) exportStep2();
+  else exShowStep(1);
 }
 function closeExport() { el('exportModal').hidden = true; }
 
@@ -7244,6 +7677,7 @@ function exportSelectedGames() {
   return orderGames(state.games).filter((g) => state.exportSel.has(g.idx));
 }
 function exportDefaultName(games) {
+  if (games.length === 1) return games[0].rowTitle || games[0].title || 'Game';
   const keys = new Set(games.map((g) => g.tournamentKey));
   if (keys.size === 1) return groupLabel(games[0]);
   return state.currentCollectionName || 'Collection';
@@ -7344,7 +7778,9 @@ async function exportUpload() {
   const sid = cre.data.id;
   const url = `https://lichess.org/study/${sid}`;
   prog.textContent = `Importing ${games.length} game${games.length === 1 ? '' : 's'}\u2026`;
-  const pgn = games.map((g) => g.raw).join('\n\n') + '\n';
+  // GTM single-game export carries the user's spliced NAG annotations (like
+  // Share/Copy/Download); collection exports upload the original PGN.
+  const pgn = games.map((g) => (state.exSingle && state.game && g.idx === state.game.idx) ? annotatedPgn() : g.raw).join('\n\n') + '\n';
   const imp = await lichessImportPgn(token, sid, pgn);
   if (!imp.ok) { exportUploadFail(imp, `Import failed (HTTP ${imp.status}).`, url); return; }
   if (imp.data && imp.data.error) { exportUploadFail(imp, `Lichess said: ${imp.data.error}`, url); return; }
@@ -7446,6 +7882,7 @@ async function boot() {
   const dirOverride = params.get('dir');
   if (dirOverride) state.collectionsBase = dirOverride.endsWith('/') ? dirOverride : dirOverride + '/';
   buildControls();
+  syncInit();                 // spec 026: session bar + played marks (inert unless configured)
   renderTimers();             // initial 0:00 / — / ▶ (paused) in the play back-bar
   show('view-collections');   // loads collections (show re-checks on every visit)
   // Version stamp: fixed constant + the server-provided build
