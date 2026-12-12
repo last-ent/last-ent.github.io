@@ -621,6 +621,12 @@
   .ex-progress .mini { display: block; }
   .ex-done { color: #9fc79f; font-size: 0.9rem; text-align: center; line-height: 1.5; }
   .ex-done a { color: #c8825f; }
+  .ex-lbl { color: #888; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .ex-study-list { max-height: 26vh; max-height: 26dvh; }
+  .ex-chapter-list { max-height: 18vh; max-height: 18dvh; }
+  .ex-pick { font: inherit; color: inherit; text-align: left; width: 100%; }
+  .ex-row.active { border-color: #c05530; background: #2e2e2e; }
+  .ex-pick-note { color: #777; font-size: 0.82rem; padding: 6px 2px; }
 
   .credit { margin-top: 8px; color: #3c3c3c; font-size: 0.66rem; text-align: center; line-height: 1.5; }
   .site-foot {
@@ -4532,6 +4538,37 @@ class Chess {
     </div>
   </div>
 
+  <!-- single-game (GTM finish): pick an existing collection or create a new one -->
+  <div class="ex-step" id="exStepSingle" hidden>
+    <div class="ex-summary" id="exSingleSummary"></div>
+    <label class="ex-lbl" for="exChapterName">Chapter title</label>
+    <input class="search" id="exChapterName" type="text" autocomplete="off" autocapitalize="off"
+           maxlength="100" placeholder="chapter title &hellip;" oninput="syncSingleExport()">
+    <div class="ex-visrow" id="exTargetModeRow">
+      <button type="button" class="tgt active" data-tmode="existing" onclick="setExportTargetMode('existing')">Existing collection</button>
+      <button type="button" class="tgt" data-tmode="new" onclick="setExportTargetMode('new')">New collection</button>
+    </div>
+    <div id="exExistingPane">
+      <input class="search" id="exStudySearch" type="search" autocomplete="off" autocapitalize="off"
+             placeholder="Search your collections &hellip;" oninput="renderExportStudies()">
+      <div class="ex-list ex-study-list" id="exStudyList"></div>
+      <div class="ex-summary" id="exChapterInfo"></div>
+      <div class="ex-list ex-chapter-list" id="exChapterList"></div>
+    </div>
+    <div id="exNewPane" hidden>
+      <label class="ex-lbl" for="exNewName">New collection name</label>
+      <input class="search" id="exNewName" type="text" autocomplete="off" autocapitalize="off"
+             maxlength="100" placeholder="collection name &hellip;" oninput="exportNewDupWarning(); syncSingleExport()">
+      <div class="ex-visrow" id="exNewVisRow"></div>
+      <div class="ex-dup" id="exNewDup" hidden></div>
+    </div>
+    <div class="ex-err" id="exSingleErr" hidden></div>
+    <div class="pw-btns">
+      <button type="button" class="side-btn black" onclick="closeExport()">Cancel</button>
+      <button type="button" class="side-btn white" id="exSingleUpload" onclick="exportUploadSingle()" disabled>Add chapter</button>
+    </div>
+  </div>
+
   <!-- step 3: progress / result -->
   <div class="ex-step" id="exStep3" hidden>
     <div class="ex-progress" id="exProgress"></div>
@@ -4622,8 +4659,13 @@ class Chess {
 // collection-level Lichess export plumbed in v2.7 with the current game
 // pre-selected, jumping straight to the study name/visibility step (the
 // pending-intent resume restores it after the OAuth redirect).
+// v2.20 = GTM single-game export targets a collection: list the user's
+// Lichess studies + chapters, add the finished game as a new chapter to an
+// existing collection or create a new collection, with the chapter titled
+// after the game (title/annotated PGN survive the OAuth redirect). The
+// multi-game collection export still creates a new study.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.19';
+const SOLCHESS_VERSION = 'v2.20';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4711,9 +4753,18 @@ const state = {
   exVis: 'private',
   exAutoName: '',
   exStudyNames: null,         // cached existing-study names for the dup check
+  exStudies: null,            // cached [{id,name}] for the single-game target picker
+  exSelStudy: null,           // picked existing study {id,name} (single-game export)
+  exChapters: null,           // picked study's chapters [{id,name}] (null = not loaded)
+  exTargetMode: 'existing',   // single-game target: 'existing' collection | 'new' collection
+  exAutoChapterName: '',      // last auto chapter-title suggestion (manual edits preserved)
+  exAutoNewName: '',          // last auto collection-name suggestion (manual edits preserved)
+  exSingleTitle: '',          // GTM game title snapshot (survives the OAuth redirect)
+  exSinglePgn: '',            // annotated PGN snapshot (survives the OAuth redirect)
+  exSingleIdx: null,          // game idx of the single-game export
   uploadedIdx: new Set(),     // game idx already uploaded from this device
   exportAfterUnlock: false,   // open the export overlay after password unlock
-  exSingle: false,            // GTM single-game export: land on name/vis step (step 2)
+  exSingle: false,            // GTM single-game export: target step (existing vs new collection)
 };
 // ── GTM timers: game clock + per-move clock in the play back-bar ──
 // Auto-start when a GTM game opens. The game clock measures the whole session;
@@ -6345,13 +6396,17 @@ function downloadPgn() {
   URL.revokeObjectURL(url);
 }
 // Single-game Lichess export from the finish dock: pre-select the current
-// game and reuse the collection-level export modal, straight to the
-// name/visibility step (openExport(true)). The idx maps back into
-// state.games; savePendingExportIntent already serializes the selection,
-// so an unauthenticated share resumes after the OAuth redirect.
+// game and reuse the collection-level export modal, straight to the target
+// step (openExport(true)). The idx maps back into state.games; the game
+// title + annotated PGN are snapshotted now (state.game is gone after the
+// OAuth redirect reloads the page), and savePendingExportIntent serializes
+// them, so an unauthenticated share resumes correctly after login.
 function shareToLichess() {
   if (!state.game || state.game.idx == null || !state.games) return;
   state.exportSel = new Set([state.game.idx]);
+  state.exSingleIdx = state.game.idx;
+  state.exSingleTitle = state.game.title || '';
+  try { state.exSinglePgn = annotatedPgn(); } catch { state.exSinglePgn = state.game.raw || ''; }
   openExport(true);
 }
 function safePgnFilename() {
@@ -7507,31 +7562,70 @@ async function lichessCreateStudy(token, name, visibility) {
     body: lichessForm({ name, visibility, ...LICHESS.settings }),
   });
 }
-async function lichessImportPgn(token, studyId, pgn) {
-  return lichessApi(`/api/study/${studyId}/import-pgn`, token, {
+async function lichessImportPgn(token, studyId, pgn, name) {
+  const fields = { pgn };
+  const chapterName = String(name ?? '').trim();
+  if (chapterName) fields.name = chapterName.slice(0, 100);   // chapter cap is 100 chars
+  return lichessApi(`/api/study/${encodeURIComponent(studyId)}/import-pgn`, token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: lichessForm({ pgn }),
+    body: lichessForm(fields),
   });
 }
-// ND-JSON metadata stream of the user's studies (names for the dup check).
-async function lichessStudyNames(token, user) {
+// Parse an ND-JSON response body into objects (skips blank/malformed lines).
+function parseNdjson(text) {
+  const out = [];
+  for (const line of String(text ?? '').split('\n')) {
+    const s = line.trim();
+    if (!s) continue;
+    try { out.push(JSON.parse(s)); } catch { /* skip malformed line */ }
+  }
+  return out;
+}
+// The user's studies as [{id,name}] (ND-JSON stream). Null on failure.
+async function lichessStudies(token, user) {
   try {
     const res = await fetch(`${LICHESS.origin}/api/study/by/${encodeURIComponent(user)}`, {
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!res.ok) return null;
-    const names = [];
-    for (const line of (await res.text()).split('\n')) {
-      const s = line.trim();
-      if (!s) continue;
-      try {
-        const o = JSON.parse(s);
-        if (o && typeof o.name === 'string') names.push(o.name);
-      } catch { /* skip malformed line */ }
+    const studies = [];
+    for (const o of parseNdjson(await res.text())) {
+      if (o && typeof o.id === 'string' && typeof o.name === 'string') studies.push({ id: o.id, name: o.name });
     }
-    return names;
+    return studies;
   } catch { return null; }
+}
+// One study's chapters as [{id,name}]. Lichess has no chapter-list endpoint,
+// so fetch the study PGN and split it on chapter boundaries (the same
+// technique the collator/grader/curator use): [ChapterName] is the friendly
+// label, [ChapterURL] carries the chapter id. Null on failure (the study
+// can still receive a chapter; the list is informational).
+async function lichessChapters(token, studyId) {
+  try {
+    const url = `${LICHESS.origin}/api/study/${encodeURIComponent(studyId)}.pgn`
+      + '?comments=true&variations=true&clocks=false&evals=false';
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) return null;
+    const text = (await res.text()).replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').trim();
+    if (!text) return [];
+    const blocks = text.split(/^(?=\[Event\s)/m).map((b) => b.trim()).filter(Boolean);
+    return blocks.map((block, i) => {
+      const headers = {};
+      for (const m of block.matchAll(/^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]/gm)) {
+        headers[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      }
+      const label = (h) => (h && h !== '?') ? h : '';
+      const name = label(headers.ChapterName) || label(headers.Event) || `Chapter ${i + 1}`;
+      const urlMatch = /\/([A-Za-z0-9]{8})(?:\s|$)/.exec(headers.ChapterURL || '');
+      return { id: urlMatch ? urlMatch[1] : null, name };
+    });
+  } catch { return null; }
+}
+// ND-JSON metadata stream of the user's studies (names for the dup check).
+async function lichessStudyNames(token, user) {
+  const studies = await lichessStudies(token, user);
+  return studies ? studies.map((s) => s.name) : null;
 }
 
 // ── already-uploaded marks (persisted per collection, informational only) ──
@@ -7548,13 +7642,24 @@ function saveUploaded() {
 }
 
 // ── pending intent: survives the OAuth redirect (collection + selection) ──
+// For the GTM single-game export the intent also carries the game title and
+// the annotated PGN: state.game does not exist on the page the OAuth
+// redirect lands on, so without the snapshot the chapter would be titled
+// and uploaded from the raw collection row instead.
 function savePendingExportIntent() {
+  let singlePgn = state.exSinglePgn || '';
+  if (state.exSingle && !singlePgn && state.game) {
+    try { singlePgn = annotatedPgn(); } catch { singlePgn = state.game.raw || ''; }
+  }
   try {
     sessionStorage.setItem(LS_EXPORT_PENDING, JSON.stringify({
       collection: state.currentCollectionName,
       encrypted: !!state.currentCollectionEncrypted,
       single: !!state.exSingle,
       sel: [...state.exportSel],
+      title: state.exSingle ? (state.exSingleTitle || (state.game && state.game.title) || '') : '',
+      pgn: state.exSingle ? singlePgn : '',
+      idx: state.exSingle ? (state.exSingleIdx ?? (state.game ? state.game.idx : null)) : null,
     }));
   } catch { /* private mode */ }
 }
@@ -7562,6 +7667,11 @@ function restorePendingSelection() {
   const intent = state.pendingExportIntent;
   if (intent && Array.isArray(intent.sel)) {
     state.exportSel = new Set(intent.sel.filter((n) => Number.isInteger(n) && n > 0));
+  }
+  if (intent && intent.single) {
+    if (typeof intent.title === 'string') state.exSingleTitle = intent.title;
+    if (typeof intent.pgn === 'string') state.exSinglePgn = intent.pgn;
+    if (Number.isInteger(intent.idx) && intent.idx > 0) state.exSingleIdx = intent.idx;
   }
   state.pendingExportIntent = null;
 }
@@ -7584,9 +7694,16 @@ async function resumePendingExport() {
 }
 
 // ── export overlay: step 1 = pick the chunk, 2 = name/vis/dup, 3 = upload ──
+// The GTM single-game export uses its own target step (exStepSingle) instead
+// of steps 1–2: existing collection vs new collection, chapter titled after
+// the game.
 function exShowStep(n) {
-  for (const id of ['exStep1', 'exStep2', 'exStep3']) el(id).hidden = true;
+  for (const id of ['exStep1', 'exStep2', 'exStep3', 'exStepSingle']) el(id).hidden = true;
   el('exStep' + n).hidden = false;
+}
+function exShowSingleStep() {
+  for (const id of ['exStep1', 'exStep2', 'exStep3', 'exStepSingle']) el(id).hidden = true;
+  el('exStepSingle').hidden = false;
 }
 function exportWarn(msg) {
   const e = el('exErr');
@@ -7617,9 +7734,10 @@ async function openExport(single = false) {
   buildExportList();
   applyExportQuery();
   el('exportModal').hidden = false;
-  // single-game (GTM finish dock): skip the picker, straight to name/vis —
-  // unless the preselection didn't survive (empty), fall back to the picker.
-  if (single && state.exportSel.size) exportStep2();
+  // single-game (GTM finish dock): skip the picker, straight to the target
+  // step (existing collection vs new) — unless the preselection didn't
+  // survive (empty), fall back to the picker.
+  if (single && state.exportSel.size) exportStepSingle();
   else exShowStep(1);
 }
 function closeExport() { el('exportModal').hidden = true; }
@@ -7764,8 +7882,9 @@ function exportDefaultName(games) {
 }
 
 function buildExportVis() {
-  const row = el('exVisRow');
-  if (!row.children.length) {
+  for (const rowId of ['exVisRow', 'exNewVisRow']) {
+    const row = el(rowId);
+    if (!row || row.children.length) continue;
     for (const [val, label] of [['private', 'Private'], ['unlisted', 'Unlisted'], ['public', 'Public']]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -7779,7 +7898,11 @@ function buildExportVis() {
   syncVisChips();
 }
 function syncVisChips() {
-  for (const b of el('exVisRow').children) b.classList.toggle('active', b.dataset.vis === state.exVis);
+  for (const rowId of ['exVisRow', 'exNewVisRow']) {
+    const row = el(rowId);
+    if (!row) continue;
+    for (const b of row.children) b.classList.toggle('active', b.dataset.vis === state.exVis);
+  }
 }
 
 function exportStep1() { exShowStep(1); }
@@ -7798,34 +7921,265 @@ function exportStep2() {
   exportRefreshDup();
 }
 
+// ── single-game (GTM finish) target step ─────────────────────────────────────
+// Title rule (shared with the collator): the game title — ChapterName tag,
+// else "White vs Black" (titleFromTags). The chapter carries that title
+// (editable); the PGN is the annotated snapshot taken at share time.
+function singleGameTitle() {
+  const g = exportSelectedGames()[0];
+  return state.exSingleTitle || (state.game && state.game.title) || (g && (g.rowTitle || g.title)) || 'Game';
+}
+function singleGamePgn() {
+  if (state.exSinglePgn) return state.exSinglePgn;
+  const g = exportSelectedGames()[0];
+  if (state.game && g && state.game.idx === g.idx) {
+    try { return annotatedPgn(); } catch { /* fall through to the raw row */ }
+  }
+  return g ? g.raw : '';
+}
+function exSingleWarn(msg) {
+  const e = el('exSingleErr');
+  e.textContent = msg;
+  e.hidden = !msg;
+}
+
+function exportStepSingle() {
+  const games = exportSelectedGames();
+  if (!games.length) return;
+  const title = singleGameTitle();
+  // Chapter title + new-collection name default to the game title; keep edits.
+  const chCur = el('exChapterName').value.trim();
+  if (!chCur || chCur === state.exAutoChapterName) el('exChapterName').value = title;
+  state.exAutoChapterName = title;
+  const newCur = el('exNewName').value.trim();
+  if (!newCur || newCur === state.exAutoNewName) el('exNewName').value = title;
+  state.exAutoNewName = title;
+  el('exSingleSummary').textContent = `\u201c${title}\u201d \u2192 1 chapter`;
+  buildExportVis();
+  setExportTargetMode(state.exTargetMode || 'existing');
+  exShowSingleStep();
+  exSingleWarn('');
+  renderExportStudies();
+  renderExportChapters();
+  syncSingleExport();
+  exportRefreshDup();   // fills exStudies/exStudyNames, then re-renders the lists
+}
+
+function setExportTargetMode(mode) {
+  state.exTargetMode = mode === 'new' ? 'new' : 'existing';
+  for (const b of el('exTargetModeRow').children) {
+    b.classList.toggle('active', b.dataset.tmode === state.exTargetMode);
+  }
+  el('exExistingPane').hidden = state.exTargetMode !== 'existing';
+  el('exNewPane').hidden = state.exTargetMode !== 'new';
+  el('exSingleUpload').textContent = state.exTargetMode === 'new' ? 'Create collection' : 'Add chapter';
+  exSingleWarn('');
+  syncSingleExport();
+}
+
+function syncSingleUploadBtn() {
+  const chapter = el('exChapterName').value.trim();
+  let ok = chapter.length >= 1 && chapter.length <= 100;
+  if (state.exTargetMode === 'new') {
+    const name = el('exNewName').value.trim();
+    ok = ok && name.length >= 2 && name.length <= 100;
+  } else {
+    ok = ok && !!state.exSelStudy;
+    // Lichess caps a study at 64 chapters — refuse a full target up front.
+    if (state.exChapters && state.exChapters.length >= LICHESS.maxChapters) ok = false;
+  }
+  el('exSingleUpload').disabled = !ok;
+}
+function syncSingleExport() {
+  if (el('exStepSingle').hidden) return;
+  syncSingleUploadBtn();
+}
+
+function renderExportStudies() {
+  const list = el('exStudyList');
+  if (!list) return;
+  list.replaceChildren();
+  if (!state.exStudies) {
+    list.appendChild(Object.assign(document.createElement('div'), { className: 'ex-pick-note', textContent: 'Loading your collections\u2026' }));
+    return;
+  }
+  const q = normKey(el('exStudySearch') ? el('exStudySearch').value : '');
+  const filtered = q ? state.exStudies.filter((s) => normKey(s.name).includes(q)) : state.exStudies;
+  if (!filtered.length) {
+    list.appendChild(Object.assign(document.createElement('div'), {
+      className: 'ex-pick-note',
+      textContent: state.exStudies.length ? 'No matching collections.' : 'No collections on your Lichess account yet.',
+    }));
+    return;
+  }
+  for (const s of filtered) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ex-row ex-pick' + (state.exSelStudy && state.exSelStudy.id === s.id ? ' active' : '');
+    const t = document.createElement('span');
+    t.className = 't';
+    const a = document.createElement('span');
+    a.className = 'a';
+    a.textContent = s.name;
+    t.appendChild(a);
+    b.appendChild(t);
+    b.onclick = () => selectExportStudy(s);
+    list.appendChild(b);
+  }
+}
+
+async function selectExportStudy(study) {
+  state.exSelStudy = study;
+  state.exChapters = null;
+  renderExportStudies();
+  renderExportChapters('Loading chapters\u2026');
+  syncSingleExport();
+  const chapters = await lichessChapters(state.lichess.token, study.id);
+  if (!state.exSelStudy || state.exSelStudy.id !== study.id) return;   // picker moved on
+  state.exChapters = chapters;
+  renderExportChapters(chapters ? '' : 'Could not load chapters \u2014 you can still add one.');
+  syncSingleExport();
+}
+
+function renderExportChapters(msg = '') {
+  const list = el('exChapterList');
+  if (!list) return;
+  list.replaceChildren();
+  const study = state.exSelStudy;
+  el('exChapterInfo').textContent = study
+    ? `\u201c${study.name}\u201d${state.exChapters ? ` \u00b7 ${state.exChapters.length} chapter${state.exChapters.length === 1 ? '' : 's'}` : ''}`
+    : 'Pick a collection to see its chapters.';
+  const note = (text) => list.appendChild(Object.assign(document.createElement('div'), { className: 'ex-pick-note', textContent: text }));
+  if (msg) { note(msg); return; }
+  if (!study) { note('No collection selected.'); return; }
+  if (!state.exChapters) { note('Chapters not loaded yet.'); return; }
+  if (!state.exChapters.length) { note('No chapters yet.'); return; }
+  for (const ch of state.exChapters) {
+    const row = document.createElement('div');
+    row.className = 'ex-row';
+    const t = document.createElement('span');
+    t.className = 't';
+    const a = document.createElement('span');
+    a.className = 'a';
+    a.textContent = ch.name;
+    t.appendChild(a);
+    row.appendChild(t);
+    list.appendChild(row);
+  }
+}
+
+// ── single-game upload: existing collection (import only) or new (create +
+// import). Chapter title = the (editable) chapter-title field, passed as the
+// import-pgn `name` param so Lichess names the chapter after the game.
+async function exportUploadSingle() {
+  const token = state.lichess.token;
+  if (!token) { closeExport(); return; }
+  const games = exportSelectedGames();
+  if (!games.length) return;
+  const chapterName = el('exChapterName').value.trim();
+  if (chapterName.length < 1 || chapterName.length > 100) {
+    exSingleWarn('Chapter title must be 1\u2013100 characters.');
+    return;
+  }
+  const mode = state.exTargetMode === 'new' ? 'new' : 'existing';
+  let studyName = '';
+  if (mode === 'existing') {
+    if (!state.exSelStudy) { exSingleWarn('Pick a collection first.'); return; }
+    studyName = state.exSelStudy.name;
+  } else {
+    studyName = el('exNewName').value.trim();
+    if (studyName.length < 2 || studyName.length > 100) {
+      exSingleWarn('Collection name must be 2\u2013100 characters.');
+      return;
+    }
+  }
+  exShowStep(3);
+  const prog = el('exProgress');
+  prog.classList.remove('fail');
+  el('exDone').textContent = '';
+  el('exMore').hidden = true;
+  el('exRelogin').hidden = true;
+  el('exBack2').hidden = true;
+  let sid = mode === 'existing' ? state.exSelStudy.id : null;
+  let url = sid ? `https://lichess.org/study/${sid}` : '';
+  if (mode === 'new') {
+    prog.textContent = `Creating collection \u201c${studyName}\u201d\u2026`;
+    const cre = await lichessCreateStudy(token, studyName, state.exVis);
+    if (!cre.ok || !cre.data || !cre.data.id) {
+      exportUploadFail(cre, `Could not create the collection (HTTP ${cre.status}).`);
+      return;
+    }
+    sid = cre.data.id;
+    url = `https://lichess.org/study/${sid}`;
+  }
+  prog.textContent = mode === 'existing'
+    ? `Adding chapter \u201c${chapterName}\u201d to \u201c${studyName}\u201d\u2026`
+    : `Adding chapter \u201c${chapterName}\u201d\u2026`;
+  const pgn = singleGamePgn();
+  if (!String(pgn || '').trim()) {
+    exportUploadFail({ status: 0 }, 'No PGN to upload for this game.', url || undefined);
+    return;
+  }
+  const imp = await lichessImportPgn(token, sid, pgn, chapterName);
+  if (!imp.ok) { exportUploadFail(imp, `Import failed (HTTP ${imp.status}).`, url); return; }
+  if (imp.data && imp.data.error) { exportUploadFail(imp, `Lichess said: ${imp.data.error}`, url); return; }
+  const chapters = imp.data && imp.data.chapters;
+  if (Array.isArray(chapters) && chapters.length !== 1) {
+    exportUploadFail(imp, `Lichess created ${chapters.length} chapters for this game.`, url);
+    return;
+  }
+  const madeName = (Array.isArray(chapters) && chapters[0] && chapters[0].name) || chapterName;
+  for (const g of games) state.uploadedIdx.add(g.idx);
+  saveUploaded();
+  state.exportSel.clear();
+  syncExportChecks();
+  syncExportCount();
+  state.exStudyNames = null;            // the collection/chapter list is stale now
+  state.exStudies = null;
+  if (mode === 'existing') state.exChapters = null;
+  prog.textContent = '';
+  el('exDone').innerHTML = `\u2713 Added chapter \u201c${escHtml(madeName)}\u201d to <a href="${url}" target="_blank" rel="noopener">\u201c${escHtml(studyName)}\u201d</a>`;
+}
+
 // ── duplicate check (advisory): proposed name vs the user's studies ──
 let exDupSeq = 0;
 async function exportRefreshDup() {
   const seq = ++exDupSeq;
   const box = el('exDup');
   state.exStudyNames = null;
-  box.hidden = false;
-  box.textContent = 'Checking your existing studies\u2026';
-  const names = await lichessStudyNames(state.lichess.token, state.lichess.user);
+  state.exStudies = null;
+  if (box) { box.hidden = false; box.textContent = 'Checking your existing studies\u2026'; }
+  const studies = await lichessStudies(state.lichess.token, state.lichess.user);
   if (seq !== exDupSeq) return;         // a newer check superseded this one
-  state.exStudyNames = names;
+  state.exStudies = studies;
+  state.exStudyNames = studies ? studies.map((s) => s.name) : null;
   exportDupWarning();
+  exportNewDupWarning();
+  renderExportStudies();                // single-game target list (no-op if absent)
 }
-function exportDupWarning() {
-  const box = el('exDup');
-  const name = el('exName').value.trim();
+function dupWarningFor(inputId, boxId) {
+  const box = el(boxId);
+  if (!box) return;
+  const name = el(inputId).value.trim();
   if (!state.exStudyNames) { box.hidden = true; box.textContent = ''; return; }
   const hit = state.exStudyNames.find((n) => normKey(n) === normKey(name));
   if (hit) {
     box.hidden = false;
-    box.innerHTML = `\u26a0 \u201c${escHtml(hit)}\u201d already exists on your Lichess account \u2014 uploading creates a second study with this name.`;
+    box.innerHTML = `\u26a0 \u201c${escHtml(hit)}\u201d already exists on your Lichess account \u2014 creating uses that name for a second study.`;
   } else {
     box.hidden = true;
     box.textContent = '';
   }
 }
+function exportDupWarning() {
+  dupWarningFor('exName', 'exDup');
+}
+function exportNewDupWarning() {
+  dupWarningFor('exNewName', 'exNewDup');
+}
 
-function exportEditAgain() {   // from a failed upload → back to name/visibility
+function exportEditAgain() {   // from a failed upload → back to the form
+  if (state.exSingle) { exportStepSingle(); return; }
   exShowStep(2);
   exportDupWarning();
 }
