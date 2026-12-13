@@ -578,7 +578,8 @@
   .pw-btns .side-btn { padding: 10px 16px; font-size: 1rem; flex: 1; }
 
   /* ── lichess export ── */
-  #exportModal { justify-content: safe center; overflow-y: auto; }
+  #exportModal { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
+  #exportModal .tgt { min-height: 44px; }   /* finger-size chips in the export sheets */
   .ex-meta { color: #777; font-size: 0.8rem; text-align: center; min-height: 1.1em; max-width: 88vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ex-step { display: flex; flex-direction: column; gap: 8px; width: min(88vw, 420px); }
   .ex-step[hidden] { display: none !important; }
@@ -627,6 +628,43 @@
   .ex-pick { font: inherit; color: inherit; text-align: left; width: 100%; }
   .ex-row.active { border-color: #c05530; background: #2e2e2e; }
   .ex-pick-note { color: #777; font-size: 0.82rem; padding: 6px 2px; }
+  /* Single-game sheet: a bounded column (viewport minus caption/meta/padding)
+     whose two lists share the leftover height — controls and the action
+     buttons stay pinned/visible at every phone size instead of the sheet
+     overflowing; the lists shrink first, and only a very short landscape
+     viewport falls back to scrolling the sheet itself. Once a collection
+     is picked (.has-study) the study list contracts and chapters get the
+     larger share, so they are readable without hunting. */
+  #exStepSingle {
+    max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px);
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  #exExistingPane { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; }
+  #exExistingPane[hidden] { display: none !important; }
+  #exStepSingle .ex-study-list { flex: 1.35 1 auto; min-height: 64px; max-height: none; }
+  #exStepSingle .ex-chapter-list { flex: 1 1 auto; min-height: 52px; max-height: none; }
+  #exStepSingle.has-study .ex-study-list { flex: 0 1 40%; min-height: 64px; }
+  #exStepSingle.has-study .ex-chapter-list { flex: 1 1 auto; min-height: 72px; }
+  @media (max-width: 600px) {
+    #exportModal { padding: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .ex-step { width: min(94vw, 420px); }
+    .ex-row { min-height: 46px; }
+  }
+  @media (max-height: 500px) {
+    /* short landscape phones: reclaim caption/meta/summary space and tighten
+       controls so both lists keep a visible share (sheet scrolls if needed) */
+    #exportModal { gap: 6px; padding-top: 8px; }
+    #exportModal .ex-meta { display: none; }
+    #exStepSingle { max-height: calc(100vh - 56px); max-height: calc(100dvh - 56px); gap: 6px; }
+    #exSingleSummary { display: none; }   /* chapter-count line stays visible */
+    #exStepSingle .search { min-height: 38px; padding: 7px 12px; }
+    #exportModal .tgt { min-height: 38px; }
+    #exExistingPane { gap: 6px; }
+    #exStepSingle .ex-study-list { min-height: 36px; }
+    #exStepSingle .ex-chapter-list { min-height: 44px; }
+    #exStepSingle.has-study .ex-study-list { min-height: 36px; }
+    #exStepSingle.has-study .ex-chapter-list { min-height: 64px; }
+  }
 
   .credit { margin-top: 8px; color: #3c3c3c; font-size: 0.66rem; text-align: center; line-height: 1.5; }
   .site-foot {
@@ -4664,8 +4702,13 @@ class Chess {
 // existing collection or create a new collection, with the chapter titled
 // after the game (title/annotated PGN survive the OAuth redirect). The
 // multi-game collection export still creates a new study.
+// v2.21 = mobile sizing for that sheet: bounded to the viewport with the
+// study/chapter lists sharing leftover height (chapters larger once a
+// collection is picked), action buttons always visible, 44px+ touch rows.
+// v2.22 = spec 026 v8: GTM annotations persist locally and sync to Firebase
+// RTDB (write-through on annotate, restored on open; signed-out stays local).
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.20';
+const SOLCHESS_VERSION = 'v2.22';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4896,9 +4939,11 @@ const el = (id) => document.getElementById(id);
 
 // ── spec 026: cross-device session sync ────────────────────────────────────
 // Google sign-in (Firebase Auth) + Realtime Database, mirroring the canonical
-// core in solchess/shared/solchess-sync.js. Two blobs live under users/{uid}/:
+// core in solchess/shared/solchess-sync.js. Three blobs live under users/{uid}/:
 //   played-games  — the collection games played through (reversible marks)
 //   lichess-auth  — the Lichess token, so a second device is logged in already
+//   annotations   — per-game GTM annotations (spec 026 v8; write-through on
+//                   annotate, restored on open, whole-doc newest-wins)
 // Signed out this block makes NO network calls and the app behaves exactly as
 // before (localStorage is the source of truth; RTDB is a best-effort mirror).
 const SYNC_SDK_VERSION = '13.5.0';
@@ -4912,7 +4957,9 @@ const SYNC_CONFIG = {
 };
 const SYNC_PLAYED = 'played-games';
 const SYNC_LICHESS = 'lichess-auth';
+const SYNC_ANNOTATIONS = 'annotations';
 const LS_PLAYED = 'solchess.played';
+const LS_ANNOTATIONS = 'solchess.annotations';
 const LS_SYNC = 'solchess.session';
 const SYNC_LABEL = { off: 'Sync off', 'local-only': 'Local only', syncing: 'Syncing…', pending: 'Pending', failed: 'Sync failed', synced: 'Synced' };
 
@@ -4923,6 +4970,7 @@ const sync = {
   pending: {}, lastSynced: {},
   ui: null,
   playedDoc: null,
+  annotationsDoc: null,
 };
 
 function syncTsMillis(v) {
@@ -4968,6 +5016,63 @@ function playedPersist() {
   try { localStorage.setItem(LS_PLAYED, JSON.stringify(sync.playedDoc)); } catch { /* private mode */ }
 }
 function isPlayedKey(key) { return !!(key && playedLocal().games[key]); }
+// ── annotations (spec 026 v8) ────────────────────────────────────────────────
+// Local mirror of the views of state.userAnns per collection game:
+// { updatedAt, games: { "<coll>~<idx>": { "p<ply>": {eval, qual} } } }.
+// The p-prefix keeps RTDB from coercing numeric-string keys into an array.
+function annotationsLocal() {
+  if (!sync.annotationsDoc) {
+    try { sync.annotationsDoc = JSON.parse(localStorage.getItem(LS_ANNOTATIONS) || 'null') || { games: {} }; }
+    catch { sync.annotationsDoc = { games: {} }; }
+    if (!sync.annotationsDoc.games) sync.annotationsDoc.games = {};
+  }
+  return sync.annotationsDoc;
+}
+function annotationsPersist() {
+  try { localStorage.setItem(LS_ANNOTATIONS, JSON.stringify(sync.annotationsDoc)); } catch { /* private mode */ }
+}
+function annotationsForKey(key) {
+  const blob = (key && annotationsLocal().games[key]) || {};
+  const out = {};
+  for (const [k, v] of Object.entries(blob)) {
+    const m = /^p(\d+)$/.exec(k);
+    if (!m || !v || typeof v !== 'object') continue;
+    out[Number(m[1])] = { eval: v.eval || null, qual: v.qual || null };
+  }
+  return out;
+}
+// Snapshot the open game's userAnns into the local annotations doc (write-
+// through on annotate). Collection games only — paste/history games have no
+// stable key and are never stored. Push is debounced (rapid taps coalesce).
+function persistAnnotationsForCurrentGame() {
+  const key = currentGamePlayedKey();
+  if (!key) return;
+  const blob = {};
+  for (const [ply, a] of Object.entries(state.userAnns || {})) {
+    if (a && (a.eval || a.qual)) blob['p' + ply] = { eval: a.eval || null, qual: a.qual || null };
+  }
+  const doc = annotationsLocal();
+  const games = { ...(doc.games || {}) };
+  if (Object.keys(blob).length) games[key] = blob;
+  else delete games[key];   // cleared annotations clear the stored game
+  sync.annotationsDoc = { ...doc, games, updatedAt: new Date().toISOString() };
+  annotationsPersist();
+  syncFlushAnnotationsSoon();
+}
+// Restore the open game's annotations from the local doc, then pull remote
+// (a newer remote doc rehydrates the still-open game in syncFlushAnnotations).
+function hydrateAnnotationsForCurrentGame() {
+  const key = currentGamePlayedKey();
+  if (!key) return;
+  state.userAnns = annotationsForKey(key);
+  syncFlushAnnotations();
+}
+function hydrateActiveGameAnnotations() {
+  const key = currentGamePlayedKey();
+  if (!key || !state.game) return;
+  state.userAnns = annotationsForKey(key);
+  if (!el('view-play').hidden) renderPlay();
+}
 function syncStatePersist() {
   try { localStorage.setItem(LS_SYNC, JSON.stringify({ pending: sync.pending, lastSynced: sync.lastSynced })); } catch { /* private mode */ }
 }
@@ -5053,11 +5158,15 @@ function syncOnUserChange() {
     syncStateRestore();
     syncFlushPlayed();       // pull + newest-wins, then push if local is newer
     syncWatchPlayed();       // live updates from other devices
+    syncFlushAnnotations();  // same newest-wins reconcile for annotations
+    syncWatchAnnotations();
     syncPullLichessToken();
   } else {
     sync.pending = {};
     syncStatePersist();
+    clearTimeout(sync._annTimer);
     if (sync._playedOff) { sync._playedOff(); sync._playedOff = null; }
+    if (sync._annOff) { sync._annOff(); sync._annOff = null; }
   }
 }
 
@@ -5076,6 +5185,27 @@ function syncWatchPlayed() {
       sync.playedDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
       playedPersist();
       applyPlayedMarks();
+      syncRender();
+    },
+    () => { /* permission/network error surfaces via the chip on the next write */ },
+  );
+}
+
+// Live annotations: another device's newer doc rehydrates the open game.
+function syncWatchAnnotations() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  const { ref, onValue } = sync.libs.database;
+  if (sync._annOff) { sync._annOff(); sync._annOff = null; }
+  sync._annOff = onValue(
+    ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_ANNOTATIONS),
+    (snap) => {
+      if (sync.pending[SYNC_ANNOTATIONS]) return;    // unsynced local edits win
+      const remote = snap.exists() ? snap.val() : null;
+      if (!remote) return;
+      if (syncPickNewest(sync.annotationsDoc || { games: {} }, remote) !== 'remote') return;
+      sync.annotationsDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      annotationsPersist();
+      hydrateActiveGameAnnotations();
       syncRender();
     },
     () => { /* permission/network error surfaces via the chip on the next write */ },
@@ -5112,7 +5242,7 @@ async function syncSignOut() {
 // `updatedAt` node that would otherwise overwrite real local marks.)
 function syncSanitizeRemote(entity, remote, localDoc) {
   if (!remote) return remote;
-  if (entity === SYNC_PLAYED) {
+  if (entity === SYNC_PLAYED || entity === SYNC_ANNOTATIONS) {
     const remoteGames = remote.games && Object.keys(remote.games).length;
     const localGames = localDoc?.games && Object.keys(localDoc.games).length;
     if (!remoteGames && localGames) return null;
@@ -5192,6 +5322,45 @@ async function syncDiscardPlayed() {
       sync.playedDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
       playedPersist();
       applyPlayedMarks();
+    }
+  } catch (e) { sync.error = e; }
+  syncRender();
+}
+
+// Annotations flush (spec 026 v8): same whole-doc newest-wins as played
+// marks. A remote win adopts the doc and rehydrates the open game; a local
+// win pushes (never a data-less doc). Failures stay pending, app unaffected.
+async function syncFlushAnnotations() {
+  if (!sync.enabled || !sync.user) return;
+  const local = annotationsLocal();
+  const { doc, source, wrote, error } = await syncEntity(SYNC_ANNOTATIONS, local);
+  if (error) return;
+  if (source === 'remote' && doc) {
+    sync.annotationsDoc = { games: doc.games || {}, updatedAt: doc.updatedAt ?? null };
+    annotationsPersist();
+    hydrateActiveGameAnnotations();
+  } else if (wrote) {
+    sync.annotationsDoc = { ...sync.annotationsDoc, updatedAt: new Date().toISOString() };
+    annotationsPersist();
+  }
+}
+function syncFlushAnnotationsSoon() {
+  clearTimeout(sync._annTimer);
+  sync._annTimer = setTimeout(() => { sync._annTimer = null; syncFlushAnnotations(); }, 600);
+}
+
+async function syncDiscardAnnotations() {
+  delete sync.pending[SYNC_ANNOTATIONS];
+  syncStatePersist();
+  if (!sync.enabled || !sync.user || !sync.db) { syncRender(); return; }
+  const { ref, get } = sync.libs.database;
+  try {
+    const snap = await get(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_ANNOTATIONS));
+    const remote = snap.exists() ? snap.val() : null;
+    if (remote) {
+      sync.annotationsDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      annotationsPersist();
+      hydrateActiveGameAnnotations();
     }
   } catch (e) { sync.error = e; }
   syncRender();
@@ -5280,8 +5449,8 @@ function syncMountUi() {
   google.onclick = () => syncSignIn().catch((e) => { sync.error = e; syncRender(); });
   out.onclick = () => syncSignOut();
   unlink.onclick = () => syncDisconnectLichess();
-  syncBtn.onclick = () => syncFlushPlayed();
-  discard.onclick = () => syncDiscardPlayed();
+  syncBtn.onclick = () => { syncFlushPlayed(); syncFlushAnnotations(); };
+  discard.onclick = async () => { await syncDiscardPlayed(); await syncDiscardAnnotations(); };
 
   sync.ui = { bar, chip, google, who, out, unlink, syncBtn, discard };
   syncRender();
@@ -5337,7 +5506,8 @@ function syncInit() {
       state: sync,
       status: () => syncComputeStatus(),
       played: () => playedLocal(),
-      flush: () => syncFlushPlayed(),
+      annotations: () => annotationsLocal(),
+      flush: () => { syncFlushPlayed(); syncFlushAnnotations(); },
       pull: () => syncOnUserChange(),
       error: () => sync.error,
     };
@@ -6109,11 +6279,13 @@ function setTarget(opp) { state.annotatingOpponent = opp; syncDock(); renderPlay
 function pickEval(sym) {
   const a = curAnn(); if (!a) return;
   a.eval = a.eval === sym ? null : sym;
+  persistAnnotationsForCurrentGame();
   syncDock(); renderPlay();
 }
 function pickQual(glyph) {
   const a = curAnn(); if (!a) return;
   a.qual = a.qual === glyph ? null : glyph;
+  persistAnnotationsForCurrentGame();
   syncDock(); renderPlay();
 }
 function currentSrcComment() { return plyComment(currentProject()); }
@@ -6165,6 +6337,7 @@ function startGame(g, side, keepAnns = false) {
   const opening = [cleanTag(parsed.headers.ECO), cleanTag(parsed.headers.Opening)]
     .filter((x) => x && x !== '?').join('  \u00b7  ') || state.game.title;
   el('openingName').textContent = opening;
+  if (!keepAnns) hydrateAnnotationsForCurrentGame();   // spec 026 v8: restore + pull remote
   show('view-play');
   renderPlay();
   syncDock();
@@ -7965,8 +8138,17 @@ function exportStepSingle() {
   exportRefreshDup();   // fills exStudies/exStudyNames, then re-renders the lists
 }
 
+// Phones: once a collection is picked, contract the study list and give the
+// chapter list the larger share of the sheet (see #exStepSingle.has-study).
+function syncSingleLayout() {
+  const step = el('exStepSingle');
+  if (!step) return;
+  step.classList.toggle('has-study', !!state.exSelStudy && state.exTargetMode !== 'new');
+}
+
 function setExportTargetMode(mode) {
   state.exTargetMode = mode === 'new' ? 'new' : 'existing';
+  syncSingleLayout();
   for (const b of el('exTargetModeRow').children) {
     b.classList.toggle('active', b.dataset.tmode === state.exTargetMode);
   }
@@ -8042,6 +8224,7 @@ async function selectExportStudy(study) {
 }
 
 function renderExportChapters(msg = '') {
+  syncSingleLayout();
   const list = el('exChapterList');
   if (!list) return;
   list.replaceChildren();
