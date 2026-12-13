@@ -73,6 +73,35 @@
   .g-row.played:hover { opacity: 0.8; }
   .g-row .g-check { flex: 0 0 auto; border: 0; background: none; color: #7bb36a; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 4px; }
   .g-row .g-check:hover { color: #b6e0a4; }
+  /* spec 028: annotation chip on a row that already has stored annotations */
+  .g-row .g-ann {
+    flex: 0 0 auto; border: 1px solid #4a4436; background: #2b2820; color: #d8c08a;
+    font-size: 0.74rem; line-height: 1; padding: 6px 8px; border-radius: 999px;
+    cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+  .g-row .g-ann:hover { background: #3a3528; color: #f0d9a8; }
+  .g-row .g-ann[data-hidden="1"] { opacity: 0.45; }
+  /* spec 028: annotations overlay — read-only review, export, clear */
+  #annModal { justify-content: safe center; overflow-y: auto; }
+  .ann-sheet {
+    background: #1d1d1d; border: 1px solid #333; border-radius: 12px; padding: 12px;
+    width: min(88vw, 460px); max-height: 66vh; max-height: 66dvh;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .ann-met { color: #999; font-size: 0.8rem; text-align: center; }
+  .ann-list {
+    overflow-y: auto; font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 0.82rem; display: flex; flex-direction: column; gap: 3px;
+    background: #161616; border-radius: 8px; padding: 8px 10px;
+  }
+  .ann-list .ar { display: flex; gap: 8px; align-items: baseline; }
+  .ann-list .an-mv { color: #ccc; }
+  .ann-list .an-tag { color: #d0a050; font-weight: 700; }
+  .ann-list .an-ev { color: #7f9fc0; }
+  .ann-chips { display: flex; gap: 8px; }
+  .ann-chips .chip { flex: 1; }
+  .ann-chips .chip.danger { color: #e28a7a; border-color: #6a3a34; }
+  .ann-hide { display: flex; align-items: center; justify-content: center; gap: 8px; color: #999; font-size: 0.82rem; }
   /* spec 026: session sync bar (Google sign-in / status / Sync / Discard) */
   .ss-bar{display:inline-flex;align-items:center;gap:.4rem;font-size:.78rem;flex-wrap:wrap;margin:.5rem 0 0}
   .ss-chip{border:1px solid currentColor;border-radius:999px;padding:.1rem .5rem;opacity:.7;white-space:nowrap}
@@ -4475,6 +4504,26 @@ class Chess {
   <div class="pos-hint" id="posMsg">tap the board to close</div>
 </div>
 
+<!-- ANNOTATIONS (spec 028): review / export / clear a game's stored annotations -->
+<div class="pos-overlay" id="annModal" hidden onclick="if(event.target===this) closeAnnModal()">
+  <div class="pos-caption">Annotations</div>
+  <div class="side-title" id="annTitle"></div>
+  <div class="ann-met" id="annMeta"></div>
+  <div class="ann-sheet">
+    <div class="ann-list" id="annList"></div>
+    <label class="ann-hide">
+      <input type="checkbox" id="annHideCb" onchange="setAnnHidden(this.checked)">
+      Hide these marks in the move list
+    </label>
+    <div class="ann-chips">
+      <button type="button" class="chip primary" onclick="annCopy()">Copy PGN</button>
+      <button type="button" class="chip" onclick="annDownload()">Download</button>
+      <button type="button" class="chip danger" onclick="annClear()">Clear</button>
+    </div>
+  </div>
+  <div class="pos-hint">read-only review &middot; tap outside to close</div>
+</div>
+
 <!-- MODE PROMPT (guess-the-move vs browse, then side) -->
 <div class="pos-overlay" id="sidePrompt" hidden onclick="if(event.target===this) hideSidePrompt()">
   <div class="pos-caption">Open game</div>
@@ -4707,8 +4756,11 @@ class Chess {
 // collection is picked), action buttons always visible, 44px+ touch rows.
 // v2.22 = spec 026 v8: GTM annotations persist locally and sync to Firebase
 // RTDB (write-through on annotate, restored on open; signed-out stays local).
+// v2.23 = spec 028: per-game GTM progress (resume + finish dock on reopen,
+// synced), a collection-listing annotations chip (review/export/clear without
+// replaying), and a per-game "hide marks in the move list" preference.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.22';
+const SOLCHESS_VERSION = 'v2.23';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4776,6 +4828,9 @@ const state = {
   lastMoveMs: null,           // duration of the immediately previous move
   stripOpen: false,
   userAnns: {},               // ply index → {eval: symbol|null, qual: glyph|null}
+  annGame: null,              // spec 028: game whose annotations the overlay is reviewing
+  annKey: null,               // played-key of that game
+  annHidden: null,            // Set of played-keys whose marks are hidden in the move list
   pickMode: (function () {    // open-game prompt: 'gtm' | 'browse' — remembered
     try { const m = localStorage.getItem('solchess-pick-mode'); return m === 'browse' ? 'browse' : 'gtm'; } catch { return 'gtm'; }
   })(),
@@ -4958,8 +5013,11 @@ const SYNC_CONFIG = {
 const SYNC_PLAYED = 'played-games';
 const SYNC_LICHESS = 'lichess-auth';
 const SYNC_ANNOTATIONS = 'annotations';
+const SYNC_PROGRESS = 'progress';
 const LS_PLAYED = 'solchess.played';
 const LS_ANNOTATIONS = 'solchess.annotations';
+const LS_PROGRESS = 'solchess.progress';
+const LS_ANN_HIDE = 'solchess.annHidden';
 const LS_SYNC = 'solchess.session';
 const SYNC_LABEL = { off: 'Sync off', 'local-only': 'Local only', syncing: 'Syncing…', pending: 'Pending', failed: 'Sync failed', synced: 'Synced' };
 
@@ -4971,6 +5029,7 @@ const sync = {
   ui: null,
   playedDoc: null,
   annotationsDoc: null,
+  progressDoc: null,
 };
 
 function syncTsMillis(v) {
@@ -5067,6 +5126,64 @@ function hydrateAnnotationsForCurrentGame() {
   state.userAnns = annotationsForKey(key);
   syncFlushAnnotations();
 }
+// ── progress (spec 028) ─────────────────────────────────────────────────────
+// Per-game GTM position ({step,total,side,finished}) so reopening a game
+// resumes where it stopped, and a finished game reopens on its finish dock.
+// Same small-document shape + newest-wins sync as played marks/annotations.
+function progressLocal() {
+  if (!sync.progressDoc) {
+    try { sync.progressDoc = JSON.parse(localStorage.getItem(LS_PROGRESS) || 'null') || { games: {} }; }
+    catch { sync.progressDoc = { games: {} }; }
+    if (!sync.progressDoc.games) sync.progressDoc.games = {};
+  }
+  return sync.progressDoc;
+}
+function progressPersist() {
+  try { localStorage.setItem(LS_PROGRESS, JSON.stringify(sync.progressDoc)); } catch { /* private mode */ }
+}
+function progressFor(key) { return (key && progressLocal().games[key]) || null; }
+// Record (or clear, at move 0) the open game's position. Collection games only.
+function persistProgressForCurrentGame() {
+  const key = currentGamePlayedKey();
+  if (!key) return;
+  const doc = progressLocal();
+  const games = { ...(doc.games || {}) };
+  if (state.stepIndex > 0 || state.finished) {
+    games[key] = {
+      step: state.stepIndex,
+      total: state.totalSteps,
+      side: state.side,
+      finished: !!state.finished,
+      at: new Date().toISOString(),
+    };
+  } else {
+    delete games[key];      // a replay (or a fresh start) forgets the old position
+  }
+  sync.progressDoc = { ...doc, games, updatedAt: new Date().toISOString() };
+  progressPersist();
+  syncFlushProgressSoon();
+}
+
+// ── hidden annotations (spec 028) ───────────────────────────────────────────
+// Device-local viewing preference: hide a game's marks without deleting them.
+function annHiddenSet() {
+  if (!state.annHidden) {
+    try { state.annHidden = new Set(JSON.parse(localStorage.getItem(LS_ANN_HIDE) || '[]')); }
+    catch { state.annHidden = new Set(); }
+  }
+  return state.annHidden;
+}
+function annHidden(key) { return !!(key && annHiddenSet().has(key)); }
+function setAnnHidden(hidden) {
+  const key = state.annKey;
+  if (!key) return;
+  const set = annHiddenSet();
+  if (hidden) set.add(key); else set.delete(key);
+  try { localStorage.setItem(LS_ANN_HIDE, JSON.stringify([...set])); } catch { /* private mode */ }
+  if (state.game) renderMoves();          // the open game repaints without marks
+  syncAnnChip(key);
+}
+
 function hydrateActiveGameAnnotations() {
   const key = currentGamePlayedKey();
   if (!key || !state.game) return;
@@ -5160,13 +5277,17 @@ function syncOnUserChange() {
     syncWatchPlayed();       // live updates from other devices
     syncFlushAnnotations();  // same newest-wins reconcile for annotations
     syncWatchAnnotations();
+    syncFlushProgress();     // spec 028: resume positions
+    syncWatchProgress();
     syncPullLichessToken();
   } else {
     sync.pending = {};
     syncStatePersist();
     clearTimeout(sync._annTimer);
+    clearTimeout(sync._progTimer);
     if (sync._playedOff) { sync._playedOff(); sync._playedOff = null; }
     if (sync._annOff) { sync._annOff(); sync._annOff = null; }
+    if (sync._progOff) { sync._progOff(); sync._progOff = null; }
   }
 }
 
@@ -5212,6 +5333,28 @@ function syncWatchAnnotations() {
   );
 }
 
+// Live progress: another device's newer doc is adopted for the next open.
+// (The open game is left alone — jumping the user's position mid-run would be
+// hostile; resume applies on the next startGame.)
+function syncWatchProgress() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  const { ref, onValue } = sync.libs.database;
+  if (sync._progOff) { sync._progOff(); sync._progOff = null; }
+  sync._progOff = onValue(
+    ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_PROGRESS),
+    (snap) => {
+      if (sync.pending[SYNC_PROGRESS]) return;    // unsynced local edits win
+      const remote = snap.exists() ? snap.val() : null;
+      if (!remote) return;
+      if (syncPickNewest(sync.progressDoc || { games: {} }, remote) !== 'remote') return;
+      sync.progressDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      progressPersist();
+      syncRender();
+    },
+    () => { /* permission/network error surfaces via the chip on the next write */ },
+  );
+}
+
 async function syncSignIn() {
   if (!sync.enabled) return;
   await syncBoot();
@@ -5242,7 +5385,7 @@ async function syncSignOut() {
 // `updatedAt` node that would otherwise overwrite real local marks.)
 function syncSanitizeRemote(entity, remote, localDoc) {
   if (!remote) return remote;
-  if (entity === SYNC_PLAYED || entity === SYNC_ANNOTATIONS) {
+  if (entity === SYNC_PLAYED || entity === SYNC_ANNOTATIONS || entity === SYNC_PROGRESS) {
     const remoteGames = remote.games && Object.keys(remote.games).length;
     const localGames = localDoc?.games && Object.keys(localDoc.games).length;
     if (!remoteGames && localGames) return null;
@@ -5349,6 +5492,26 @@ function syncFlushAnnotationsSoon() {
   sync._annTimer = setTimeout(() => { sync._annTimer = null; syncFlushAnnotations(); }, 600);
 }
 
+// Progress flush (spec 028): same newest-wins reconcile as annotations, but a
+// remote win only affects the *next* game open.
+async function syncFlushProgress() {
+  if (!sync.enabled || !sync.user) return;
+  const local = progressLocal();
+  const { doc, source, wrote, error } = await syncEntity(SYNC_PROGRESS, local);
+  if (error) return;
+  if (source === 'remote' && doc) {
+    sync.progressDoc = { games: doc.games || {}, updatedAt: doc.updatedAt ?? null };
+    progressPersist();
+  } else if (wrote) {
+    sync.progressDoc = { ...sync.progressDoc, updatedAt: new Date().toISOString() };
+    progressPersist();
+  }
+}
+function syncFlushProgressSoon() {
+  clearTimeout(sync._progTimer);
+  sync._progTimer = setTimeout(() => { sync._progTimer = null; syncFlushProgress(); }, 600);
+}
+
 async function syncDiscardAnnotations() {
   delete sync.pending[SYNC_ANNOTATIONS];
   syncStatePersist();
@@ -5361,6 +5524,22 @@ async function syncDiscardAnnotations() {
       sync.annotationsDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
       annotationsPersist();
       hydrateActiveGameAnnotations();
+    }
+  } catch (e) { sync.error = e; }
+  syncRender();
+}
+
+async function syncDiscardProgress() {
+  delete sync.pending[SYNC_PROGRESS];
+  syncStatePersist();
+  if (!sync.enabled || !sync.user || !sync.db) { syncRender(); return; }
+  const { ref, get } = sync.libs.database;
+  try {
+    const snap = await get(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_PROGRESS));
+    const remote = snap.exists() ? snap.val() : null;
+    if (remote) {
+      sync.progressDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
+      progressPersist();
     }
   } catch (e) { sync.error = e; }
   syncRender();
@@ -5449,8 +5628,8 @@ function syncMountUi() {
   google.onclick = () => syncSignIn().catch((e) => { sync.error = e; syncRender(); });
   out.onclick = () => syncSignOut();
   unlink.onclick = () => syncDisconnectLichess();
-  syncBtn.onclick = () => { syncFlushPlayed(); syncFlushAnnotations(); };
-  discard.onclick = async () => { await syncDiscardPlayed(); await syncDiscardAnnotations(); };
+  syncBtn.onclick = () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); };
+  discard.onclick = async () => { await syncDiscardPlayed(); await syncDiscardAnnotations(); await syncDiscardProgress(); };
 
   sync.ui = { bar, chip, google, who, out, unlink, syncBtn, discard };
   syncRender();
@@ -5507,7 +5686,8 @@ function syncInit() {
       status: () => syncComputeStatus(),
       played: () => playedLocal(),
       annotations: () => annotationsLocal(),
-      flush: () => { syncFlushPlayed(); syncFlushAnnotations(); },
+      progress: () => progressLocal(),
+      flush: () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); },
       pull: () => syncOnUserChange(),
       error: () => sync.error,
     };
@@ -6001,11 +6181,39 @@ function makeGameRow(g) {
     ev.stopPropagation();
     markPlayedKey(key, !isPlayedKey(key));
   };
+  // spec 028: a row with stored annotations gets a review/export chip
+  const anns = annotationsForKey(key);
+  const annCount = Object.keys(anns).length;
+  const ann = document.createElement('button');
+  ann.type = 'button';
+  ann.className = 'g-ann';
+  ann.dataset.key = key || '';
+  ann.hidden = !annCount;
+  ann.title = 'Annotations — review, export, clear';
+  ann.onclick = (ev) => { ev.stopPropagation(); openAnnModal(g); };
+  syncAnnChipElement(ann, key);
   row.appendChild(info);
   row.appendChild(chk);
+  row.appendChild(ann);
   row.appendChild(c);
   row.onclick = () => promptSide(g);
   return row;
+}
+
+// Chip text/state for one row (count + hidden marker). Shared by the row
+// builder and the hide toggle so they never disagree.
+function syncAnnChipElement(btn, key) {
+  if (!btn) return;
+  const count = Object.keys(annotationsForKey(key)).length;
+  btn.hidden = !count;
+  btn.textContent = '\u270E ' + count;
+  btn.dataset.hidden = annHidden(key) ? '1' : '0';
+}
+function syncAnnChip(key) {
+  if (!key) return;
+  for (const btn of document.querySelectorAll('.g-ann')) {
+    if (btn.dataset.key === key) syncAnnChipElement(btn, key);
+  }
 }
 
 // Live filter over the built rows; hides empty group headers too.
@@ -6042,7 +6250,12 @@ function toggleOrder() {
   applyQuery();
 }
 
-function backToGames() { SF.pause(); pauseTimer(); show('view-games'); }
+function backToGames() {
+  SF.pause();
+  pauseTimer();
+  persistProgressForCurrentGame();   // spec 028: leaving keeps the resume point
+  show('view-games');
+}
 
 // ── Mode prompt → game entry (GTM or browse) ──
 function promptSide(g) {
@@ -6073,6 +6286,120 @@ function chooseSide(side) {
   el('sidePrompt').hidden = true;
   if (state.pickMode === 'browse') startBrowse(state.pendingGame, side);
   else startGame(state.pendingGame, side);
+}
+
+// ── Annotations review (spec 028) ───────────────────────────────────────────
+// Read-only look at one game's stored marks straight from the collection
+// listing: no replay needed. Copy/download rebuilds the annotated PGN from the
+// raw game + stored doc; Clear deletes the entry (and syncs the emptiness).
+function openAnnModal(g) {
+  const key = playedKeyOf(state.currentCollectionName, g.idx);
+  const anns = annotationsForKey(key);
+  const count = Object.keys(anns).length;
+  if (!count) return;
+  state.annGame = g;
+  state.annKey = key;
+  el('annTitle').textContent = g.title || g.rowTitle || 'Game';
+  const prog = progressFor(key);
+  const bits = [`${count} annotated move${count === 1 ? '' : 's'}`];
+  if (prog && prog.finished) bits.push('finished');
+  else if (prog && prog.step) bits.push(`stopped at move ${prog.step} of ${prog.total}`);
+  el('annMeta').textContent = bits.join(' \u00b7 ');
+  renderAnnList(g, anns);
+  el('annHideCb').checked = annHidden(key);
+  el('annModal').hidden = false;
+}
+
+function closeAnnModal() {
+  el('annModal').hidden = true;
+  state.annGame = null;
+  state.annKey = null;
+}
+
+function renderAnnList(g, anns) {
+  const box = el('annList');
+  box.replaceChildren();
+  let parsed = null;
+  try { parsed = parsePgn(g.raw); } catch { parsed = null; }
+  const rows = Object.entries(anns)
+    .map(([ply, a]) => [Number(ply), a])
+    .sort((x, y) => x[0] - y[0]);
+  for (const [ply, a] of rows) {
+    const p = parsed && parsed.plies[ply];
+    const row = document.createElement('div');
+    row.className = 'ar';
+    const mv = document.createElement('span');
+    mv.className = 'an-mv';
+    mv.textContent = p ? `${p.n}${p.turn === 'w' ? '.' : '...'} ${p.san}` : `move #${ply}`;
+    row.appendChild(mv);
+    if (a.qual) {
+      const tag = document.createElement('span');
+      tag.className = 'an-tag';
+      tag.textContent = a.qual;
+      row.appendChild(tag);
+    }
+    if (a.eval) {
+      const ev = document.createElement('span');
+      ev.className = 'an-ev';
+      ev.textContent = a.eval;
+      row.appendChild(ev);
+    }
+    box.appendChild(row);
+  }
+  if (!box.children.length) box.textContent = 'No marks on the mainline moves.';
+}
+
+function annPgn() {
+  const g = state.annGame;
+  if (!g || !state.annKey) return '';
+  // parsePgn() returns the plies/positions but not the raw text; the splicer
+  // needs both (raw to slice, positions for the offsets).
+  const parsed = parsePgn(g.raw);
+  return annotatedPgnFor({ ...parsed, raw: g.raw }, annotationsForKey(state.annKey));
+}
+
+async function annCopy() {
+  try { await navigator.clipboard.writeText(annPgn()); toast('Annotated PGN copied'); }
+  catch { toast('Copy failed'); }
+}
+
+function annDownload() {
+  const g = state.annGame;
+  if (!g) return;
+  const blob = new Blob([annPgn()], { type: 'application/x-chess-pgn' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const base = String(g.title || g.rowTitle || 'solchess').replace(/[^\w\-]+/g, '_').slice(0, 60);
+  a.download = base + '.pgn';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Drop every mark stored for one game (the annotate dock stays the writer;
+// this is the explicit "start this game over" action).
+function clearAnnotationsForKey(key) {
+  if (!key) return;
+  const doc = annotationsLocal();
+  const games = { ...(doc.games || {}) };
+  delete games[key];
+  sync.annotationsDoc = { ...doc, games, updatedAt: new Date().toISOString() };
+  annotationsPersist();
+  syncFlushAnnotationsSoon();
+  hydrateActiveGameAnnotations();
+}
+
+function annClear() {
+  const key = state.annKey;
+  if (!key) return;
+  const title = state.annGame?.title || 'this game';
+  if (!confirm(`Clear all annotations for "${title}"?`)) return;
+  clearAnnotationsForKey(key);
+  closeAnnModal();
+  buildGamesList();
+  applyQuery();
 }
 
 // ── PGN parse: headers + char-scanner tokenizer + chess.js mainline replay ──
@@ -6321,6 +6648,15 @@ function startGame(g, side, keepAnns = false) {
   state.stepIndex = 0;
   state.finishing = false;
   state.finished = false;
+  // spec 028: resume this game where it stopped (same side + same step count).
+  // Replay (keepAnns) is an explicit restart, so it ignores the stored position.
+  const resumeProg = keepAnns
+    ? null
+    : progressFor(playedKeyOf(state.currentCollectionName, g.idx));
+  if (resumeProg && resumeProg.total === steps.length && resumeProg.side === side) {
+    state.stepIndex = Math.max(0, Math.min(Number(resumeProg.step) || 0, steps.length));
+    state.finished = !!resumeProg.finished && state.stepIndex >= steps.length;
+  }
   state.stepTimes = [];
   state.lastMoveMs = null;
   state.stripOpen = false;
@@ -6339,9 +6675,24 @@ function startGame(g, side, keepAnns = false) {
   el('openingName').textContent = opening;
   if (!keepAnns) hydrateAnnotationsForCurrentGame();   // spec 026 v8: restore + pull remote
   show('view-play');
+  if (state.finished) {                      // spec 028: reopened a finished game
+    el('mainPanel').classList.add('finished');
+    const key = currentGamePlayedKey();
+    if (key && !isPlayedKey(key)) markPlayedKey(key, true);
+  }
   renderPlay();
   syncDock();
-  startTimer(true);   // GTM clock starts when the game + side are chosen
+  if (state.finished) {          // spec 028: a finished game opens on its finish dock
+    state.timer.elapsedMs = 0;
+    state.timer.running = false;
+    state.timer.anchor = 0;
+    state.moveTimer.active = false;
+    clearInterval(timerInterval);
+    timerInterval = null;
+    renderTimers();
+  } else {
+    startTimer(true);   // GTM clock starts when the game + side are chosen
+  }
 }
 
 function renderPlay() {
@@ -6398,8 +6749,15 @@ function advanceClick() {
     markPlayedKey(currentGamePlayedKey(), true);
     renderPlay(); syncDock();
   }
+  persistProgressForCurrentGame();   // spec 028: resume point survives a reload
 }
-function replayDemo() { if (state.game) { const savedSide = state.side; state.finished = false; startGame(state.game, savedSide, true); } }
+function replayDemo() {
+  if (!state.game) return;
+  const savedSide = state.side;
+  state.finished = false;
+  startGame(state.game, savedSide, true);
+  persistProgressForCurrentGame();   // replay forgets the old position
+}
 
 // ── Annotation dock ──
 function syncDock() {
@@ -6469,7 +6827,9 @@ function cellHtml(p) {
   const src = (p.srcQual || p.srcEval || p.srcUnknown)
     ? `<span class="src">${(p.srcQual ? ' ' + esc(p.srcQual) : '') + (p.srcEval ? ' ' + esc(p.srcEval) : '') + (p.srcUnknown ? ' ' + esc(p.srcUnknown) : '')}</span>`
     : '';
-  const q = u ? `<span class="q"> ${esc(annDisplayFor(u))}</span>` : '';
+  // spec 028: "hide" is a viewing preference — the marks are still stored and
+  // still exported; they just do not paint here.
+  const q = u && !annHidden(currentGamePlayedKey()) ? `<span class="q"> ${esc(annDisplayFor(u))}</span>` : '';
   const cm = p.comment ? `<span class="cm">\u201C${esc(p.comment.slice(0, 60))}\u2026\u201D</span>` : '';
   const tm = stepTimeFor(p);
   const time = tm == null ? '' : `<span class="mv-time">${fmtTimer(tm)}</span>`;
