@@ -4518,7 +4518,7 @@ class Chess {
     <div class="ann-chips">
       <button type="button" class="chip primary" onclick="annCopy()">Copy PGN</button>
       <button type="button" class="chip" onclick="annDownload()">Download</button>
-      <button type="button" class="chip danger" onclick="annClear()">Clear</button>
+      <button type="button" class="chip danger" id="annClearBtn" onclick="annClear()">Clear</button>
     </div>
   </div>
   <div class="pos-hint">read-only review &middot; tap outside to close</div>
@@ -5189,6 +5189,7 @@ function hydrateActiveGameAnnotations() {
   if (!key || !state.game) return;
   state.userAnns = annotationsForKey(key);
   if (!el('view-play').hidden) renderPlay();
+  refreshAnnChips();
 }
 function syncStatePersist() {
   try { localStorage.setItem(LS_SYNC, JSON.stringify({ pending: sync.pending, lastSynced: sync.lastSynced })); } catch { /* private mode */ }
@@ -5223,6 +5224,7 @@ function markPlayedKey(key, on) {
   sync.playedDoc = { ...doc, games, updatedAt: new Date().toISOString() };
   playedPersist();
   applyPlayedMarks();
+  refreshAnnChips();
   if (on && sync.enabled && !sync.user) {
     syncToast('Marked \u2014 sign in with Google (top) to sync across devices', 3200);
   }
@@ -6200,19 +6202,34 @@ function makeGameRow(g) {
   return row;
 }
 
-// Chip text/state for one row (count + hidden marker). Shared by the row
-// builder and the hide toggle so they never disagree.
+// Chip text/state for one row. It appears once a game has marks, a saved
+// position, or a played-through mark — i.e. whenever there is something to
+// review or export — so a finished game is always reachable from the listing.
 function syncAnnChipElement(btn, key) {
   if (!btn) return;
   const count = Object.keys(annotationsForKey(key)).length;
-  btn.hidden = !count;
-  btn.textContent = '\u270E ' + count;
+  const active = count > 0 || isPlayedKey(key) || !!progressFor(key);
+  btn.hidden = !active;
+  btn.textContent = count ? '\u270E ' + count : 'PGN';
   btn.dataset.hidden = annHidden(key) ? '1' : '0';
+  btn.title = count
+    ? `Annotations (${count}) — review, export, clear`
+    : 'Copy / download this game’s PGN';
+  btn.dataset.key = key || '';
 }
 function syncAnnChip(key) {
   if (!key) return;
-  for (const btn of document.querySelectorAll('.g-ann')) {
-    if (btn.dataset.key === key) syncAnnChipElement(btn, key);
+  for (const { row, game } of state.rows || []) {
+    if (playedKeyOf(state.currentCollectionName, game.idx) === key) {
+      syncAnnChipElement(row.querySelector('.g-ann'), key);
+    }
+  }
+}
+// Re-evaluate every row after a game ends or the docs are hydrated.
+function refreshAnnChips() {
+  for (const { row, game } of state.rows || []) {
+    const key = playedKeyOf(state.currentCollectionName, game.idx);
+    syncAnnChipElement(row.querySelector('.g-ann'), key);
   }
 }
 
@@ -6254,6 +6271,7 @@ function backToGames() {
   SF.pause();
   pauseTimer();
   persistProgressForCurrentGame();   // spec 028: leaving keeps the resume point
+  refreshAnnChips();                 // the row's chip may have just become available
   show('view-games');
 }
 
@@ -6296,17 +6314,19 @@ function openAnnModal(g) {
   const key = playedKeyOf(state.currentCollectionName, g.idx);
   const anns = annotationsForKey(key);
   const count = Object.keys(anns).length;
-  if (!count) return;
   state.annGame = g;
   state.annKey = key;
   el('annTitle').textContent = g.title || g.rowTitle || 'Game';
   const prog = progressFor(key);
-  const bits = [`${count} annotated move${count === 1 ? '' : 's'}`];
+  const bits = [count ? `${count} annotated move${count === 1 ? '' : 's'}` : 'no stored marks'];
   if (prog && prog.finished) bits.push('finished');
   else if (prog && prog.step) bits.push(`stopped at move ${prog.step} of ${prog.total}`);
+  else if (isPlayedKey(key)) bits.push('played through');
   el('annMeta').textContent = bits.join(' \u00b7 ');
   renderAnnList(g, anns);
   el('annHideCb').checked = annHidden(key);
+  el('annHideCb').disabled = !count;
+  el('annClearBtn').disabled = !count;
   el('annModal').hidden = false;
 }
 
@@ -6346,7 +6366,9 @@ function renderAnnList(g, anns) {
     }
     box.appendChild(row);
   }
-  if (!box.children.length) box.textContent = 'No marks on the mainline moves.';
+  if (!box.children.length) {
+    box.textContent = 'No marks stored for this game — Copy/Download gives its own PGN.';
+  }
 }
 
 function annPgn() {
