@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-lzF-iYL0.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Du-9iTX4.css">
+  <script type="module" crossorigin src="./assets/index-Ile_e5LC.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DyI8EjAk.css">
 </head>
 <body>
   <header class="head">
@@ -15,6 +15,11 @@
   </header>
 
   <main>
+    <div class="row modes" id="modeSwitch">
+      <button class="mode-btn active" data-mode="single" type="button">Single</button>
+      <button class="mode-btn" data-mode="batch" type="button">Batch</button>
+    </div>
+    <div id="singleMode">
     <!-- 1 · Notes images + Gemini handoff -->
     <section class="card" id="imagesCard">
       <div class="row">
@@ -142,6 +147,81 @@
       <div id="diagList" class="diag-list"><span class="empty">No diagnostics yet.</span></div>
       <p id="diagNote" class="success" hidden></p>
     </section>
+    </div><!-- /singleMode -->
+
+    <div id="batchMode" hidden>
+      <!-- Capture a game into the backlog -->
+      <section class="card" id="batchCaptureCard">
+        <div class="row">
+          <h2>Batch · Capture</h2>
+          <span class="spacer"></span>
+          <span id="batchCount" class="muted"></span>
+        </div>
+        <p class="muted">Queue a game: add its note photos, pick the source game, and confirm where the collated PGN should go. You can leave and come back later.</p>
+        <input id="batchFiles" type="file" accept="image/*" multiple>
+        <div id="batchThumbs" class="batch-thumbs"></div>
+
+        <h3>Source game</h3>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-bsrc="lichess" type="button" role="tab">Lichess study</button>
+          <button class="tab" data-bsrc="paste" type="button" role="tab">Paste PGN</button>
+        </div>
+        <div id="batchSrcLichess" class="tab-body">
+          <div id="batchAuthSignedOut">
+            <p class="muted">Sign in with Lichess to browse your studies and load a chapter.</p>
+            <div class="row"><button id="batchLoginBtn" class="primary" type="button">Sign in with Lichess</button></div>
+          </div>
+          <div id="batchAuthSignedIn" hidden>
+            <input id="batchSrcSearch" class="search-strip" type="search" placeholder="Search your studies…" autocomplete="off">
+            <div class="two-col">
+              <div class="col">
+                <h3 id="batchSrcStudyLabel">Studies</h3>
+                <div id="batchSrcStudyList" class="list"></div>
+              </div>
+              <div class="col">
+                <h3 id="batchSrcChapterLabel">Chapters</h3>
+                <div id="batchSrcChapterList" class="list chapters"></div>
+              </div>
+            </div>
+            <p id="batchSrcNote" class="muted"></p>
+          </div>
+        </div>
+        <div id="batchSrcPaste" class="tab-body" hidden>
+          <textarea id="batchSrcPgn" spellcheck="false" placeholder='[Event "My game"]
+[White "Me"]
+[Black "Opponent"]
+
+1. e4 e5 2. Nf3 Nc6 *'></textarea>
+        </div>
+
+        <h3>Target</h3>
+        <div class="row">
+          <label class="radio"><input type="radio" name="batchTarget" value="overwrite" checked> Overwrite source chapter</label>
+          <label class="radio"><input type="radio" name="batchTarget" value="new-chapter"> New title in a collection</label>
+        </div>
+        <div id="batchNewChapter" class="row" hidden>
+          <select id="batchDstStudy"></select>
+          <input id="batchDstStudyId" type="text" placeholder="or paste a study ID / URL" autocomplete="off">
+          <input id="batchTargetName" type="text" placeholder="New chapter name" maxlength="100">
+        </div>
+        <p id="batchCaptureError" class="error" hidden></p>
+        <p id="batchCaptureNote" class="success" hidden></p>
+        <div class="row actions">
+          <span class="spacer"></span>
+          <button id="batchQueue" class="primary" type="button">Queue game</button>
+        </div>
+      </section>
+
+      <!-- The backlog -->
+      <section class="card" id="batchBacklogCard">
+        <div class="row">
+          <h2>Backlog</h2>
+          <span class="spacer"></span>
+          <span id="batchBacklogSummary" class="diag-summary"></span>
+        </div>
+        <div id="batchBacklog" class="batch-backlog"><span class="empty">Nothing queued yet.</span></div>
+      </section>
+    </div>
   </main>
 </body>
 </html>
