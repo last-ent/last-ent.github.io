@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-Jcz9-Iye.js"></script>
+  <script type="module" crossorigin src="./assets/index-BJAnTzj5.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-JefqKayw.css">
 </head>
 <body>
@@ -217,9 +217,13 @@
         <div class="row">
           <h2>Backlog</h2>
           <span class="spacer"></span>
+          <button id="batchClearSkipped" class="link" type="button" hidden>Clear skipped games</button>
+          <button id="batchClearDone" class="link" type="button" hidden>Clear done games</button>
           <span id="batchBacklogSummary" class="diag-summary"></span>
         </div>
-        <p class="muted">Click any photo to copy it — the original when this device has it, otherwise the synced (compressed) copy.</p>
+        <p class="muted">Click any photo to copy it — the original when this device has it, otherwise the synced (compressed) copy. Clearing a group removes those games and their uploaded images for good.</p>
+        <p id="batchBacklogNote" class="success" hidden></p>
+        <p id="batchBacklogError" class="error" hidden></p>
         <div id="batchBacklog" class="batch-backlog"><span class="empty">Nothing queued yet.</span></div>
       </section>
 
