@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/index-vcnG-8TA.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CBrrWuye.css">
+  <script type="module" crossorigin src="./assets/index-CJS0LpNC.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-JefqKayw.css">
 </head>
 <body>
   <header class="head">
@@ -222,6 +222,48 @@
         <p class="muted">Click any photo to copy it — the original when this device has it, otherwise the synced (compressed) copy.</p>
         <div id="batchBacklog" class="batch-backlog"><span class="empty">Nothing queued yet.</span></div>
       </section>
+
+      <!-- Change an item's base PGN without re-queueing it -->
+      <dialog id="batchSourceDialog" class="batch-dialog">
+        <div class="row dialog-head">
+          <h2>Change base PGN</h2>
+          <span class="spacer"></span>
+          <button id="changeSourceClose" class="link" type="button">Close</button>
+        </div>
+        <p id="batchChangeFor" class="muted"></p>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-csrc="lichess" type="button" role="tab">Lichess study</button>
+          <button class="tab" data-csrc="paste" type="button" role="tab">Paste PGN</button>
+        </div>
+        <div id="changeSrcLichess" class="tab-body">
+          <div id="changeAuthSignedOut">
+            <p class="muted">Sign in with Lichess to browse your studies and pick another chapter.</p>
+            <div class="row"><button id="changeLoginBtn" class="primary" type="button">Sign in with Lichess</button></div>
+          </div>
+          <div id="changeAuthSignedIn" hidden>
+            <input id="changeSrcSearch" class="search-strip" type="search" placeholder="Search your studies…" autocomplete="off">
+            <div class="two-col">
+              <div class="col">
+                <h3 id="changeSrcStudyLabel">Studies</h3>
+                <div id="changeSrcStudyList" class="list"></div>
+              </div>
+              <div class="col">
+                <h3 id="changeSrcChapterLabel">Chapters</h3>
+                <div id="changeSrcChapterList" class="list chapters"></div>
+              </div>
+            </div>
+            <p id="changeSrcNote" class="muted"></p>
+          </div>
+        </div>
+        <div id="changeSrcPaste" class="tab-body" hidden>
+          <textarea id="changeSrcPgn" spellcheck="false" placeholder='Paste a replacement PGN here…'></textarea>
+          <div class="row actions">
+            <span class="spacer"></span>
+            <button id="changeSrcApplyPaste" class="primary" type="button">Use pasted PGN</button>
+          </div>
+        </div>
+        <p id="changeSrcError" class="error" hidden></p>
+      </dialog>
     </div>
   </main>
 </body>
