@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/main-DV56Q348.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/collate-Ddt11Lr7.js">
-  <link rel="stylesheet" crossorigin href="./assets/collate-2rCmnAIH.css">
+  <script type="module" crossorigin src="./assets/main-r_bJ8cxo.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/collate-RvBObEOc.js">
+  <link rel="stylesheet" crossorigin href="./assets/collate-Cseb2QJc.css">
 </head>
 <body>
   <header class="head">
@@ -22,36 +22,22 @@
       <button class="mode-btn" data-mode="batch" type="button">Batch</button>
     </div>
     <div id="singleMode">
-    <!-- 1 · Notes images + Gemini handoff -->
     <section class="card" id="imagesCard">
       <div class="row">
         <h2>1 · Share with Gemini</h2>
         <span class="spacer"></span>
         <button id="shareGemini" class="primary" type="button">Share with Gemini</button>
       </div>
-      <p class="muted">Copies the OCR prompt to your clipboard and opens Gemini. Attach your page photos there, then paste the generated transcription back into the Chesspression box in step 2.</p>
+      <p class="muted">Copies the OCR prompt to your clipboard and opens Gemini. Attach your page photos there, then paste the generated transcription back into the Chesspression box in step 3.</p>
       <p id="geminiNote" class="success" hidden></p>
       <p id="imagesError" class="error" hidden></p>
     </section>
 
-    <!-- 2 · transcription (Chesspression) -->
-    <section class="card" id="notesCard">
-      <div class="row">
-        <h2>2 · Transcription</h2>
-        <span class="spacer"></span>
-        <a class="button-link" href="./chesspression.html">Syntax&nbsp;→</a>
-        <button id="clearNotes" class="link" type="button">Clear</button>
-      </div>
-      <p class="muted">Paste Gemini's transcription below — any edit re-collates instantly.</p>
-      <label class="doc-field">
-        <span class="doc-label">Chesspression</span>
-        <textarea id="notes" spellcheck="false" placeholder="(@11...Qc7 {+=} {This looks wasteful at first but}&#10;    (=&gt; 11... Na6 12. c6, Qc7 13. cxb7, Bxb7 14. Bxb7, Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))"></textarea>
-      </label>
-    </section>
-
-    <!-- 3 · Base game -->
+    <!-- Desktop: 2×2 work grid (base game | transcription, output | diagnostics);
+         phones keep the plain vertical flow. -->
+    <div class="work-grid">
     <section class="card" id="baseCard">
-      <div class="row"><h2>3 · Base game</h2></div>
+      <div class="row"><h2>2 · Base game</h2></div>
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="lichess" type="button" role="tab">Lichess study</button>
         <button class="tab" data-tab="paste" type="button" role="tab">Paste PGN</button>
@@ -97,7 +83,20 @@
       </div>
     </section>
 
-    <!-- 4 · Collated PGN (+ export) -->
+    <section class="card" id="notesCard">
+      <div class="row">
+        <h2>3 · Transcription</h2>
+        <span class="spacer"></span>
+        <a class="button-link" href="./chesspression.html">Syntax&nbsp;→</a>
+        <button id="clearNotes" class="link" type="button">Clear</button>
+      </div>
+      <p class="muted">Paste Gemini's transcription below — any edit re-collates instantly.</p>
+      <label class="doc-field">
+        <span class="doc-label">Chesspression</span>
+        <textarea id="notes" spellcheck="false" placeholder="(@11...Qc7 {+=} {This looks wasteful at first but}&#10;    (=&gt; 11... Na6 12. c6, Qc7 13. cxb7, Bxb7 14. Bxb7, Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))"></textarea>
+      </label>
+    </section>
+
     <section class="card" id="outputCard">
       <div class="row">
         <h2>4 · Collated PGN</h2>
@@ -123,7 +122,7 @@
         </div>
         <p class="muted">Push the collated PGN into a study — overwrite an existing chapter's moves, or save it as a new chapter.</p>
         <div id="exportSignedOut">
-          <p class="muted">Sign in (step 3) to export.</p>
+          <p class="muted">Sign in (step 2) to export.</p>
         </div>
         <div id="exportPicker" hidden>
           <input id="exportSearch" class="search-strip" type="search" placeholder="Search studies…" autocomplete="off">
@@ -150,7 +149,6 @@
       </div>
     </section>
 
-    <!-- Diagnostics -->
     <section class="card" id="diagCard">
       <div class="row">
         <h2>Diagnostics</h2>
@@ -162,6 +160,8 @@
       <div id="diagList" class="diag-list"><span class="empty">No diagnostics yet.</span></div>
       <p id="diagNote" class="success" hidden></p>
     </section>
+    </div>
+
     </div><!-- /singleMode -->
 
     <div id="batchMode" hidden>
