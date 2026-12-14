@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lichess Endgame — Liquidation & King-Activity Extractor</title>
-  <script type="module" crossorigin src="./assets/index-Cd1zCROz.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-MIW8z1w8.css">
+  <title>Endgame Exporter</title>
+  <script type="module" crossorigin src="./assets/index-D77e5bQS.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CMwYX7jw.css">
 </head>
 <body>
   <header class="app-head">
-    <h1>Lichess Endgame</h1>
-    <p class="sub">Find where a game liquidates into its ending phase — capture run, pawn breaks, king activation — and cut a play-through slice starting just before it. Detection uses the grader ticker's phase rule. Everything runs in your browser.</p>
+    <h1>Endgame Exporter</h1>
+    <p class="sub">Point it at a collection, extract the liquidation slices, push them to Lichess as a study — then go and study them there. Detection uses the grader ticker's phase rule plus king activation; sessions start collapsed so a straight extract-and-upload run never needs opening a board.</p>
     <div id="sessionBar" class="session-bar"></div>
   </header>
 
@@ -77,55 +77,20 @@
         <label>Min. slice (ply) <input id="minRemainingInput" type="number" min="0" max="40" step="1" value="6"></label>
       </div>
       <div class="row">
-        <button id="runBtn" class="primary" disabled>Find liquidation points</button>
+        <button id="runBtn" class="primary" disabled>Extract endgames</button>
         <span id="runStatus" class="status"></span>
       </div>
     </section>
 
     <section class="card" id="resultsCard" hidden>
       <div class="row results-head">
-        <h2>Slices</h2>
-        <span id="statsLine" class="status"></span>
+        <h2>Sessions</h2>
         <span class="spacer"></span>
-        <button id="includeAllBtn" class="ghost" type="button">Include all</button>
-        <button id="includeNoneBtn" class="ghost" type="button">Exclude all</button>
-        <button id="expandAllBtn" class="ghost" type="button">Expand all</button>
-        <button id="collapseAllBtn" class="ghost" type="button">Collapse all</button>
-        <button id="clearResultsBtn" class="ghost" type="button">Clear results</button>
+        <button id="expandSessionsBtn" class="ghost" type="button">Expand all</button>
+        <button id="collapseSessionsBtn" class="ghost" type="button">Collapse all</button>
+        <button id="clearSessionsBtn" class="ghost" type="button">Clear all</button>
       </div>
-      <div id="candidateGrid" class="candidate-grid"></div>
-    </section>
-
-    <section class="card" id="outputCard" hidden>
-      <h2>Output</h2>
-      <div class="row">
-        <button id="downloadBtn" class="primary" type="button">Download PGN (≤64 per file)</button>
-      </div>
-      <div id="pushBlock">
-        <p class="status">Push needs a Lichess sign-in (study:write). Creates a new study; chapters are imported in 64-game chunks.</p>
-        <div class="row settings-row">
-          <label>Study name <input id="pushName" type="text" size="32" value="Endgame slices"></label>
-          <label>Visibility
-            <select id="pushVisibility">
-              <option value="unlisted" selected>Unlisted</option>
-              <option value="private">Private</option>
-              <option value="public">Public</option>
-            </select>
-          </label>
-          <label>Chapter mode
-            <select id="pushMode">
-              <option value="normal" selected>Normal</option>
-              <option value="conceal">Conceal (hide next moves)</option>
-              <option value="practice">Practice</option>
-              <option value="gamebook">Gamebook</option>
-            </select>
-          </label>
-        </div>
-        <div class="row">
-          <button id="pushBtn" class="primary" type="button" disabled>Push to a new Lichess study</button>
-          <span id="pushStatus" class="status"></span>
-        </div>
-      </div>
+      <div id="sessionList" class="session-list"></div>
     </section>
   </main>
 
