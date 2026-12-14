@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Endgame Exporter</title>
-  <script type="module" crossorigin src="./assets/index-yKKUji1y.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-3pfNiQBo.css">
+  <script type="module" crossorigin src="./assets/index-D-4eKyRv.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D-2vVcw5.css">
 </head>
 <body>
   <header class="app-head">
@@ -74,18 +74,35 @@
 
     <section class="card" id="settingsCard">
       <h2>Detection</h2>
-      <p class="status">House rule (grader ticker): ending phase when non-pawn material ≤ 20 or non-pawn pieces ≤ 8. The activation path also fires earlier — queens off, ≤ 10 pieces and a king already centralised.</p>
-      <div class="row settings-row">
-        <label><input id="activationToggle" type="checkbox" checked> Activation trigger</label>
-        <label>Material ≤ <input id="materialMaxInput" type="number" min="1" max="78" step="1" value="20"></label>
-        <label>Pieces ≤ <input id="piecesMaxInput" type="number" min="1" max="32" step="1" value="8"></label>
-        <label>Activation pieces ≤ <input id="activationPiecesInput" type="number" min="1" max="32" step="1" value="10"></label>
-        <label>Min. slice (ply) <input id="minRemainingInput" type="number" min="0" max="40" step="1" value="6"></label>
+      <p class="status">Slices start at the liquidation into rook/minor-piece endings (or a pure queen ending). Early also catches the king-activation moment in queenless positions.</p>
+      <div class="preset-row">
+        <span class="preset-label">Cut point</span>
+        <button type="button" class="tab" data-cut="strict">Strict</button>
+        <button type="button" class="tab active" data-cut="standard">Standard</button>
+        <button type="button" class="tab" data-cut="early">Early</button>
       </div>
+      <div class="preset-row">
+        <span class="preset-label">Ending type</span>
+        <button type="button" class="tab active" data-type="any">Any endings</button>
+        <button type="button" class="tab" data-type="rook">Rook endings</button>
+        <button type="button" class="tab" data-type="queen">Queen endings</button>
+        <button type="button" class="tab" data-type="minor">Minor-piece endings</button>
+        <button type="button" class="tab" data-type="pawn">Pawn endings</button>
+      </div>
+      <details id="advancedSettings">
+        <summary>Advanced</summary>
+        <div class="row settings-row">
+          <label><input id="activationToggle" type="checkbox"> Activation trigger</label>
+          <label>Material ≤ <input id="materialMaxInput" type="number" min="1" max="78" step="1" value="26"></label>
+          <label>Queen ending ≤ <input id="queenSideMaxInput" type="number" min="0" max="40" step="1" value="10"></label>
+          <label>Min. slice (ply) <input id="minRemainingInput" type="number" min="0" max="40" step="1" value="6"></label>
+        </div>
+      </details>
       <div class="row">
         <button id="runBtn" class="primary" disabled>Extract endgames</button>
         <span id="runStatus" class="status"></span>
       </div>
+      <p id="scanPreview" class="scan-preview">Load games first — slice counts will appear here.</p>
     </section>
 
     <section class="card" id="resultsCard" hidden>
