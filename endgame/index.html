@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Endgame Exporter</title>
-  <script type="module" crossorigin src="./assets/index-D77e5bQS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CMwYX7jw.css">
+  <script type="module" crossorigin src="./assets/index-yKKUji1y.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-3pfNiQBo.css">
 </head>
 <body>
   <header class="app-head">
@@ -32,11 +32,17 @@
             <span id="lichessUser" class="status"></span>
             <button id="lichessLogout" class="link" type="button">Sign out</button>
           </div>
-          <input id="studySearch" type="search" placeholder="Search your studies…" autocomplete="off">
-          <div id="studyList" class="study-list"></div>
-          <div class="row">
-            <span id="studyPickLabel" class="status">No study selected.</span>
-            <button id="fetchStudyBtn" class="primary" disabled>Load study games</button>
+          <div id="studyPicker">
+            <input id="studySearch" type="search" placeholder="Search your studies…" autocomplete="off">
+            <div id="studyList" class="study-list"></div>
+            <div class="row">
+              <span id="studyPickLabel" class="status">No study selected.</span>
+              <button id="fetchStudyBtn" class="primary" disabled>Load study games</button>
+            </div>
+          </div>
+          <div id="studyLoadedBar" class="row" hidden>
+            <span id="studyLoadedLabel" class="status"></span>
+            <button id="changeStudyBtn" class="ghost" type="button">Change study</button>
           </div>
         </div>
         <p id="lichessError" class="error" hidden></p>
