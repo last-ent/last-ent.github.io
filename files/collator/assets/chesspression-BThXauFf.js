@@ -1,4 +1,4 @@
-import{n as e,t}from"./collate-RvBObEOc.js";var n=e=>document.getElementById(e),r=`[Event "Chesspression demo"]
+import{n as e,t}from"./collate-DSvlQpsc.js";var n=e=>document.getElementById(e),r=`[Event "Chesspression demo"]
 [Site "?"]
 [Date "1908"]
 [Round "7"]
