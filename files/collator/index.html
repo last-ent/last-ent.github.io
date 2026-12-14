@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lichess Collator</title>
-  <script type="module" crossorigin src="./assets/main-BHWcCRj_.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/collate-BlWJdl-F.js">
-  <link rel="stylesheet" crossorigin href="./assets/collate-DyGVbOff.css">
+  <script type="module" crossorigin src="./assets/main-DV56Q348.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/collate-Ddt11Lr7.js">
+  <link rel="stylesheet" crossorigin href="./assets/collate-2rCmnAIH.css">
 </head>
 <body>
   <header class="head">
@@ -34,15 +34,19 @@
       <p id="imagesError" class="error" hidden></p>
     </section>
 
-    <!-- 2 · notes.txt transcription -->
+    <!-- 2 · transcription (Chesspression) -->
     <section class="card" id="notesCard">
       <div class="row">
-        <h2>2 · Transcription (Chesspression)</h2>
+        <h2>2 · Transcription</h2>
         <span class="spacer"></span>
+        <a class="button-link" href="./chesspression.html">Syntax&nbsp;→</a>
         <button id="clearNotes" class="link" type="button">Clear</button>
       </div>
-      <p class="muted">Paste Gemini's transcription into the box below. Any edit re-collates instantly. Syntax: <a href="./chesspression.html">Chesspression</a>.</p>
-      <textarea id="notes" spellcheck="false" placeholder="(@11...Qc7 {+=} {This looks wasteful at first but}&#10;    (=&gt; 11... Na6 12. c6, Qc7 13. cxb7, Bxb7 14. Bxb7, Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))"></textarea>
+      <p class="muted">Paste Gemini's transcription below — any edit re-collates instantly.</p>
+      <label class="doc-field">
+        <span class="doc-label">Chesspression</span>
+        <textarea id="notes" spellcheck="false" placeholder="(@11...Qc7 {+=} {This looks wasteful at first but}&#10;    (=&gt; 11... Na6 12. c6, Qc7 13. cxb7, Bxb7 14. Bxb7, Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))"></textarea>
+      </label>
     </section>
 
     <!-- 3 · Base game -->
@@ -53,7 +57,11 @@
         <button class="tab" data-tab="paste" type="button" role="tab">Paste PGN</button>
       </div>
       <div id="basePaste" class="tab-body" hidden>
-        <div class="pgn-toolbar"><button id="clearBase" class="link" type="button">Clear</button></div>
+        <div class="row doc-label-row">
+          <span class="doc-label">Base PGN</span>
+          <span class="spacer"></span>
+          <button id="clearBase" class="link" type="button">Clear</button>
+        </div>
         <textarea id="basePgn" spellcheck="false" placeholder='[Event "My game"]
 [White "Me"]
 [Black "Opponent"]
@@ -99,6 +107,9 @@
         <button id="clearCollated" class="ghost" type="button">Clear collated game</button>
         <button id="copyPgn" class="ghost" type="button">Copy PGN</button>
         <button id="downloadPgn" class="ghost" type="button">Download PGN</button>
+      </div>
+      <div class="row doc-label-row">
+        <span class="doc-label">Collated PGN</span>
       </div>
       <textarea id="outPgn" spellcheck="false" readonly placeholder="The collated PGN appears here once you add a base game and notes."></textarea>
       <p id="syncNote" class="success" hidden></p>
@@ -191,6 +202,7 @@
           </div>
         </div>
         <div id="batchSrcPaste" class="tab-body" hidden>
+          <span class="doc-label">Base PGN</span>
           <textarea id="batchSrcPgn" spellcheck="false" placeholder='[Event "My game"]
 [White "Me"]
 [Black "Opponent"]
@@ -264,6 +276,7 @@
           </div>
         </div>
         <div id="changeSrcPaste" class="tab-body" hidden>
+          <span class="doc-label">Replacement PGN</span>
           <textarea id="changeSrcPgn" spellcheck="false" placeholder='Paste a replacement PGN here…'></textarea>
           <div class="row actions">
             <span class="spacer"></span>
