@@ -24,3 +24,18 @@ Pushing `src` alone does **not** put anything live. The global
 "never push the Default branch" spec rule does not apply here: for this
 repo `master` is the deploy target, and the only way onto it is
 `make deploy` from a committed `src`.
+
+## Solchess subproject bundles: always deploy, test live only
+
+- Bundles under `files/` (`grader/`, `curator/`, `collator/`, `endgame/`,
+  `solchess/`, …) are built in the sibling solchess repo
+  (`~/Documents/Code/solchess`, or a `solchess-spec-*` worktree) and
+  replicated here. They are tested **only** on the live site
+  (`https://last-ent.com/<name>/`); `make build` / local preview is a gate,
+  never verification.
+- Whenever a bundle is rebuilt or replicated here, deploy in the same pass
+  per the Deploy rule above (commit + push `src`, `make deploy`, verify
+  `origin/master` and the live URL). A bundle change committed here but
+  not deployed is unfinished work.
+- No exceptions by default: skip live deployment/testing only when the
+  user explicitly says otherwise (e.g. "don't deploy", "local only").
