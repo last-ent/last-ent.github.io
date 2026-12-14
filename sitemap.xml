@@ -7,7 +7,7 @@
                         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
  <url>
   <loc>https://last-ent.com/</loc>
-  <lastmod>2026-12-08T14:27:00Z</lastmod>
+  <lastmod>2026-12-14T10:19:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/2019/</loc>
@@ -104,6 +104,10 @@
  <url>
   <loc>https://last-ent.com/curator/</loc>
   <lastmod>2026-12-08T13:24:00Z</lastmod>
+ </url>
+ <url>
+  <loc>https://last-ent.com/endgame/</loc>
+  <lastmod>2026-12-14T10:19:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/grader/</loc>
