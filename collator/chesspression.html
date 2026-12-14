@@ -1,158 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chesspression — annotation s-expressions</title>
-  <script type="module" crossorigin src="./assets/chesspression-BThXauFf.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/collate-DSvlQpsc.js">
-  <link rel="stylesheet" crossorigin href="./assets/collate-BgLkaJAO.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chesspression</title>
+<link rel="canonical" href="/collator/chesspression/">
+<meta http-equiv="refresh" content="0; url=/collator/chesspression/">
+<script>location.replace('/collator/chesspression/' + location.search + location.hash);</script>
+<style>
+  body { background:#0d0d0d; color:#888; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         text-align:center; padding:48px 16px; }
+  a { color:#c98a4b; }
+</style>
 </head>
 <body>
-  <header class="head">
-    <h1>Chesspression</h1>
-    <p class="sub">A tiny Lisp-shaped language for chess annotations. Structure lives in
-      parentheses — <code>(@11...Qc7 …)</code> anchors a move, <code>(=> …)</code> opens a
-      variation, <code>{ … }</code> carries meta or prose — so a transcription is parsed
-      deterministically instead of guessed from indentation.
-      <a href="./index.html">Back to the collator</a>.</p>
-  </header>
-
-  <main>
-    <section class="card">
-      <div class="row">
-        <h2>The idea</h2>
-        <span class="spacer"></span>
-        <a class="button-link" href="#playground">Try it ↓</a>
-      </div>
-      <p class="muted">Every chess annotation is one of three shapes:</p>
-      <ul class="doc-list">
-        <li><code>(@10.Qd4 <em>annotations</em> <em>branches</em>)</code> — <strong>anchor</strong>: attach to
-          the move at ply 10 (White). <code>10...</code> would be Black. The SAN is a check digit.</li>
-        <li><code>(=> 19... Qxc2 20. Nd4, Qe4 …)</code> — <strong>branch</strong>: a variation line.
-          A branch whose first ply equals the anchor's ply is an <em>alternative</em> to it;
-          any other ply <em>continues</em> from it.</li>
-        <li><code>{+=}</code> — a <strong>meta block</strong> (only symbols) or, when it holds
-          words, a <strong>comment</strong> kept verbatim.</li>
-      </ul>
-      <p class="muted">Move numbers are mandatory in a branch: they are replayed and verified, so an
-        off-by-one slip becomes a warning instead of a mis-placed line.</p>
-    </section>
-
-    <section class="card">
-      <div class="row">
-        <h2>Grammar</h2>
-        <span class="spacer"></span>
-        <button class="ghost" type="button" data-copy="grammar">Copy</button>
-      </div>
-      <pre id="grammar" class="doc-pre">Document   ::= ( Comment | Anchor )*
-
-Anchor     ::= "(" "@" MovePath Annotation* Branch* ")"
-MovePath   ::= MoveSpec ( "->" MoveSpec )*
-
-Branch     ::= "(" "=>" ( MoveSeq UnverifiedTail? | UnverifiedTail ) Anchor* ")"
-MoveSeq    ::= BlackStart PlyPair*
-             | PlyPair+
-BlackStart ::= MoveNum "..." SAN Annotation*
-PlyPair    ::= MoveNum "." SAN Annotation* ( ","? ( MoveNum "..." )? SAN Annotation* )?
-
-UnverifiedTail ::= "(" "?" ( Annotation | TailAtom )* ")"
-
-Annotation     ::= "{" Body "}"
-Body           ::= MetaToken+ | CommentChar*
-MetaToken      ::= MoveQuality | PositionEval | PositionalGlyph | Tag | VarRank
-MoveSpec       ::= MoveNum Dots SAN
-
-MoveNum         ::= [1-9] [0-9]*
-Dots            ::= "..." | "."
-VarRank         ::= "#" [1-9] [0-9]*
-SAN             ::= Castling | PawnMove | PieceMove
-MoveQuality     ::= "!!" | "??" | "!?" | "?!" | "!" | "?" | "N"
-PositionEval    ::= "+/-" | "-/+" | "+=" | "=+" | "+-" | "-+" | "=" | "~" | "∞"
-PositionalGlyph ::= "init" | "atk" | "comp" | "counter" | "zz"
-Tag             ::= "[" [A-Za-z0-9_-]+ "]"
-CommentChar     ::= [^{}]
-TailAtom        ::= [^ \t\r\n(){}]+</pre>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2>Symbols</h2></div>
-      <div class="doc-grid">
-        <div>
-          <h3>Move quality</h3>
-          <p class="muted"><code>!</code> <code>?</code> <code>!!</code> <code>??</code>
-            <code>!?</code> <code>?!</code> <code>N</code> (novelty)</p>
-          <h3>Evaluation</h3>
-          <p class="muted"><code>=</code> <code>~</code> / <code>∞</code> (unclear)
-            <code>+=</code> <code>=+</code> <code>+/-</code> <code>-/+</code>
-            <code>+-</code> <code>-+</code></p>
-        </div>
-        <div>
-          <h3>Positional</h3>
-          <p class="muted"><code>init</code> initiative · <code>atk</code> attack ·
-            <code>comp</code> compensation · <code>counter</code> counterplay ·
-            <code>zz</code> zugzwang</p>
-          <h3>Tags</h3>
-          <p class="muted"><code>[Crit]</code> <code>[Viz]</code> <code>[Endgame]</code>
-            <code>[Miseval]</code> <code>[Refutation]</code></p>
-        </div>
-      </div>
-      <p class="muted">A critical-position star (<code>☆</code>) drawn on paper becomes
-        <code>{[Crit]}</code>. A variation's rank is the last token of its last comment:
-        <code>{... #1}</code> — it orders sibling variations and is kept as a <code>[1]</code> tag.
-        Anything you cannot read confidently goes in a tail:
-        <code>( ? 21. Qxe4 Nxe4 … )</code> — preserved as a comment, never played.</p>
-    </section>
-
-    <section class="card" id="playground">
-      <div class="row">
-        <h2>Playground</h2>
-        <span class="spacer"></span>
-        <button id="scReset" class="ghost" type="button">Reset example</button>
-        <button id="scCopyPgn" class="ghost" type="button">Copy PGN</button>
-        <button id="scCopyDiag" class="ghost" type="button">Copy diagnostics</button>
-      </div>
-      <p class="muted">Edit the snippet or the base game — the PGN re-collates on every keystroke.</p>
-
-      <div class="doc-grid">
-        <label class="doc-field">
-          <span class="doc-label">Base game (PGN)</span>
-          <textarea id="scBase" spellcheck="false" aria-label="Base game PGN"></textarea>
-        </label>
-        <label class="doc-field">
-          <span class="doc-label">Chesspression</span>
-          <textarea id="scNotes" spellcheck="false" aria-label="Chesspression notes"></textarea>
-        </label>
-      </div>
-
-      <label class="doc-field">
-        <span class="doc-label">Collated PGN</span>
-        <textarea id="scOut" spellcheck="false" readonly aria-label="Collated PGN"></textarea>
-      </label>
-
-      <p id="scNote" class="success" hidden></p>
-      <p id="scError" class="error" hidden></p>
-
-      <div class="row">
-        <h3>Diagnostics</h3>
-        <span class="spacer"></span>
-        <span id="scDiagSummary" class="diag-summary"></span>
-      </div>
-      <div id="scDiag" class="diag-list"><span class="empty">No diagnostics yet.</span></div>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2>Rules of thumb</h2></div>
-      <ol class="doc-list">
-        <li>One anchor per noted move; put its variations inside it.</li>
-        <li>Numbers everywhere in a branch — only a move's own reply may drop the number after a comma.</li>
-        <li>Never mix an evaluation and prose in one brace: <code>{+=} {White is a pawn up}</code>.</li>
-        <li>Nest to attach to a move inside another variation; use <code>-></code> to jump to a node
-          that is not on the mainline.</li>
-        <li>Rank alternatives with <code>#1</code>, <code>#2</code> … in the last comment of the last move.</li>
-        <li>Unsure? Wrap it in a <code>( ? … )</code> tail — the output stays 100% legal.</li>
-      </ol>
-    </section>
-  </main>
+<p>Redirecting to <a href="/collator/chesspression/">/collator/chesspression/</a>&hellip;</p>
 </body>
 </html>
