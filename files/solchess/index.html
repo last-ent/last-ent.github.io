@@ -4808,6 +4808,12 @@ const LICHESS = {
   // control); the API rejects POST /api/study without these fields.
   settings: { computer: 'nobody', explorer: 'nobody', cloneable: 'nobody', shareable: 'nobody', chat: 'nobody' },
 };
+const LS_SHARED_SESSION = 'solitaire_grader.auth'; // cohort-shared session (grader/curator/collator/endgame)
+function saveSharedLichessSession() {
+  try {
+    if (state.lichess.token) localStorage.setItem(LS_SHARED_SESSION, JSON.stringify({ access_token: state.lichess.token, username: state.lichess.user ?? null }));
+  } catch { /* private mode */ }
+}
 
 // ── App state ──
 const state = {
@@ -4848,8 +4854,8 @@ const state = {
   })(),
   // ── lichess export ──
   lichess: {
-    token: (function () { try { return localStorage.getItem(LS_LICHESS_TOKEN) || null; } catch { return null; } })(),
-    user: (function () { try { return localStorage.getItem(LS_LICHESS_USER) || null; } catch { return null; } })(),
+    token: (function () { try { return localStorage.getItem(LS_LICHESS_TOKEN) || JSON.parse(localStorage.getItem(LS_SHARED_SESSION) || 'null')?.access_token || null; } catch { return null; } })(),
+    user: (function () { try { return localStorage.getItem(LS_LICHESS_USER) || JSON.parse(localStorage.getItem(LS_SHARED_SESSION) || 'null')?.username || null; } catch { return null; } })(),
   },
   currentCollectionEncrypted: false,
   pendingExportIntent: null,  // saved before the OAuth redirect; resumed after
@@ -5597,6 +5603,7 @@ async function syncPullLichessToken() {
     try {
       localStorage.setItem(LS_LICHESS_TOKEN, state.lichess.token);
       if (state.lichess.user) localStorage.setItem(LS_LICHESS_USER, state.lichess.user);
+      saveSharedLichessSession();
     } catch { /* private mode */ }
     syncToast('\u2713 Lichess restored on this device', 2500);
   } catch (e) { sync.error = e; }
@@ -8074,10 +8081,12 @@ async function handleOAuthReturn() {
     if (!data.access_token) throw new Error('no access token');
     state.lichess.token = data.access_token;
     try { localStorage.setItem(LS_LICHESS_TOKEN, data.access_token); } catch { /* private mode */ }
+    saveSharedLichessSession();
     const me = await lichessApi('/api/account', data.access_token);
     if (me.ok && me.data && me.data.username) {
       state.lichess.user = me.data.username;
       try { localStorage.setItem(LS_LICHESS_USER, me.data.username); } catch { /* private mode */ }
+      saveSharedLichessSession();
       syncToast('\u2713 Lichess \u00b7 ' + me.data.username, 2500);
     } else {
       syncToast('\u2713 Lichess connected', 2500);
@@ -8097,6 +8106,7 @@ async function lichessLogout(revoke = true) {
   try {
     localStorage.removeItem(LS_LICHESS_TOKEN);
     localStorage.removeItem(LS_LICHESS_USER);
+    localStorage.removeItem(LS_SHARED_SESSION);
   } catch { /* private mode */ }
   if (revoke && token) {
     try {
@@ -8285,6 +8295,7 @@ async function openExport(single = false) {
     if (me.ok && me.data && me.data.username) {
       state.lichess.user = me.data.username;
       try { localStorage.setItem(LS_LICHESS_USER, me.data.username); } catch { /* private mode */ }
+      saveSharedLichessSession();
     } else if (me.status === 401) {
       await lichessLogout(false);
     }
