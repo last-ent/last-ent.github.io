@@ -4768,7 +4768,7 @@ class Chess {
 // synced), a collection-listing annotations chip (review/export/clear without
 // replaying), and a per-game "hide marks in the move list" preference.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.23';
+const SOLCHESS_VERSION = 'v2.24';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4786,6 +4786,14 @@ const NAG_EVAL_SYM = {};
 for (const e of EVALS) NAG_EVAL_SYM[e.nag.slice(1)] = e.sym;
 
 const RESULT_TOKENS = ['1-0', '0-1', '1/2-1/2', '*'];
+// Lichess study exports write draws as the unicode fraction "½-½" (en/em dash
+// variants appear in the wild). PGN's canonical token is "1/2-1/2", so every
+// result read normalizes it — otherwise the result is dropped ("ongoing") and
+// the trailing token parses as an illegal move.
+const DRAW_RESULT_RE = /\u00bd\s*[-\u2013\u2014]\s*\u00bd/g;
+function normalizeResultText(text) {
+  return String(text ?? '').replace(DRAW_RESULT_RE, '1/2-1/2');
+}
 const TAG_LINE_RE = /^\s*\[\s*(\w+)\s+"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
 
 let COLLECTIONS_DIR = '/collections/';   // root-absolute: this page lives at /solchess/; ?dir= overrides (page-relative)
@@ -6072,8 +6080,9 @@ function openFromRaw(id, raw) {
   show('view-games');
   el('gamesTitle').textContent = id;
   const games = splitGames(raw).map((g, i) => {
-    const meta = enrichGame(g, i + 1);
-    return { raw: g, ...meta, title: meta.rowTitle };
+    const block = normalizeResultText(g);   // ½-½ → 1/2-1/2 before anything reads it
+    const meta = enrichGame(block, i + 1);
+    return { raw: block, ...meta, title: meta.rowTitle };
   });
   const si = el('gamesSearch');
   if (si) si.value = '';
@@ -6538,11 +6547,11 @@ function parsePgn(raw) {
 }
 const WS_RE = /[\s]/;
 const STOP_RE = /[\s{($;\[]/;
-const RESULT_RE = /^(1-0|0-1|1\/2-1\/2|\*)/;
+const RESULT_RE = /^(1-0|0-1|1\/2-1\/2|\u00bd\s*[-\u2013\u2014]\s*\u00bd|\*)/;
 const escHtml = (s) => String(s).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
 
 function cleanResult(r) {
-  const s = String(r ?? '').trim();
+  const s = normalizeResultText(String(r ?? '').trim());
   return RESULT_TOKENS.includes(s) ? s : null;
 }
 function attachNag(plies, numStr) {
@@ -6913,15 +6922,25 @@ function posFlash(msg) {
 function closePos() { el('posModal').hidden = true; }
 
 // ── Export: original PGN + the user's NAGs spliced after the SAN tokens ──
+// PGN-safe splice text: quality glyphs GLUE to the SAN token (`R8e6!?`), eval
+// NAGs stay space-separated (` $10`). Lichess's import-pgn treats a standalone
+// glyph token as end-of-game and truncates the chapter at that move (a spaced
+// `!?` after move 24 dropped everything from 25 on).
+function annSpliceText(a) {
+  if (!a) return '';
+  const qual = a.qual || '';
+  const nag = a.eval ? (NAG_FROM_SYM[a.eval] || '') : '';
+  if (qual) return qual + (nag ? ' ' + nag : '');
+  return nag ? ' ' + nag : '';
+}
 function annotatedPgnFor(game, userAnns) {
   const { raw, positions } = game;
   let out = raw;
   for (let i = positions.length - 1; i >= 0; i--) {
     const p = positions[i];
-    const a = userAnns[i];
-    const txt = a ? annTextFor(a) : '';
+    const txt = annSpliceText(userAnns[i]);
     if (!txt) continue;
-    out = out.slice(0, p.end) + ' ' + txt + out.slice(p.end);
+    out = out.slice(0, p.end) + txt + out.slice(p.end);
   }
   return out;
 }
