@@ -184,6 +184,49 @@ ok(run('__r.result') === '1-0', 'result token captured');
 run(`globalThis.__f3 = parseGameTree("[Event \\"x\\"]\\n\\n1. d3 *");`);
 ok(run('__f3.result') === '*', 'bare result * preserved');
 
+console.log('unicode draw results (Lichess ½-½ exports)');
+{
+  const DRAWP = [
+    '[Event "Draw"]',
+    '[White "W"]',
+    '[Black "B"]',
+    '[Result "½-½"]',
+    '',
+    '1. e4 e5 2. Nf3 Nc6 ½-½',
+  ].join('\n');
+  run(`globalThis.__dp = parsePgn(${JSON.stringify(DRAWP)});`);
+  ok(run('__dp.result') === '1/2-1/2', 'GTM: unicode draw header → 1/2-1/2');
+  ok(run('__dp.error') === null, 'GTM: trailing ½-½ is a result, not an illegal move');
+  ok(run('__dp.plies.length') === 4, 'GTM: all plies before the draw kept');
+  run(`globalThis.__dt = parseGameTree(${JSON.stringify(DRAWP)});`);
+  ok(run('__dt.result') === '1/2-1/2', 'tree: unicode draw header → 1/2-1/2');
+  ok(run('__dt.error') === null, 'tree: trailing ½-½ is a result token');
+  ok(run('cleanResult("½-½")') === '1/2-1/2', 'cleanResult normalizes ½-½');
+  ok(run('cleanResult("½–½")') === '1/2-1/2', 'cleanResult normalizes en-dash ½–½');
+  ok(run('normalizeResultText("[Result \\"½-½\\"]")').includes('1/2-1/2'), 'header text normalization');
+  ok(run('normalizeResultText("1/2-1/2")') === '1/2-1/2', 'canonical token untouched');
+  ok(run('cleanResult("*")') === '*' && run('cleanResult("")') === null, 'unknown/empty results still rejected');
+}
+
+console.log('annotation export is Lichess-safe');
+{
+  // Lichess import-pgn stops at a STANDALONE glyph token (spaced `!?` after
+  // move 24 truncated a 48-move chapter). Quality glyphs must glue to the SAN;
+  // eval NAGs stay spaced.
+  run(`globalThis.__ap = parsePgn(${JSON.stringify(PGN1)});`);
+  run(`globalThis.__ax = annotatedPgnFor({ ...__ap, raw: ${JSON.stringify(PGN1)} }, {
+    0: { qual: '!?', eval: null },
+    1: { qual: null, eval: '+=' },
+    4: { qual: '!', eval: '-+' },
+  });`);
+  const ax = run('__ax');
+  ok(/1\. e4!\? e5 \$14 2\. Nf3 \$14 \{main note\}.*3\. Bb5! \$19/.test(ax), 'glyphs glue, NAGs stay spaced: ' + ax.split('\n').pop());
+  ok(!/(^|\s)[!?]+\s/.test(ax.split('\n').slice(4).join(' ')), 'no standalone glyph token in movetext');
+  run(`globalThis.__axp = parsePgn(__ax);`);
+  ok(run('__axp.error') === null, 'spliced export re-parses error-free');
+  ok(run('__axp.plies.length') === 5, 'spliced export keeps every ply');
+}
+
 console.log('version stamp');
 ok(typeof run('SOLCHESS_VERSION') === 'string' && /^v\d/.test(run('SOLCHESS_VERSION')), 'SOLCHESS_VERSION defined: ' + run('SOLCHESS_VERSION'));
 ok(html.includes('id="verLine"'), 'version line present on page');
