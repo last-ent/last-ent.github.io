@@ -11,97 +11,101 @@
 <body>
   <header class="head">
     <h1>Chesspression</h1>
-    <p class="sub">A tiny Lisp-shaped language for chess annotations. Structure lives in
-      parentheses — <code>(@11...Qc7 …)</code> anchors a move, <code>(=> …)</code> opens a
-      variation, <code>{ … }</code> carries meta or prose — so a transcription is parsed
-      deterministically instead of guessed from indentation.
+    <p class="sub">A few parentheses are enough to annotate a chess game. You point at a
+      move, add a symbol or a sentence, and — when you need one — a variation line.
+      The collator turns that into ordinary PGN. Start with Step 1 below; the full
+      grammar and symbol tables are further down the page for reference.
       <a href="../">Back to the collator</a>.</p>
   </header>
 
   <main>
-    <section class="card">
+    <section class="card" id="tour">
       <div class="row">
-        <h2>The idea</h2>
+        <h2>Quick tour</h2>
         <span class="spacer"></span>
-        <a class="button-link" href="#playground">Try it ↓</a>
+        <a class="button-link" href="#playground">Playground ↓</a>
       </div>
-      <p class="muted">Every chess annotation is one of three shapes:</p>
+      <p class="muted">Work through the five steps in order — each adds exactly one idea.
+        All five annotate the same base game (Lasker–Tarrasch, 1908, game 7), the game
+        pre-loaded in the playground below:</p>
+      <pre class="doc-pre">1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Bb4 5. Bd3 dxe4 6. Bxe4 c5 7. dxc5 Bxc3+
+8. bxc3 Qa5 9. Bxf6 gxf6 10. Qd4 e5 11. Qe3 Qc7 12. Ne2 Nd7 *</pre>
+
+      <h3>Step 1 · Anchor a move</h3>
+      <p class="muted">The smallest useful annotation: mark one move as slightly better for White.</p>
+      <pre class="doc-pre">(@10.Qd4 {+=})</pre>
       <ul class="doc-list">
-        <li><code>(@10.Qd4 <em>annotations</em> <em>branches</em>)</code> — <strong>anchor</strong>: attach to
-          the move at ply 10 (White). <code>10...</code> would be Black. The SAN is a check digit.</li>
-        <li><code>(=> 19... Qxc2 20. Nd4, Qe4 …)</code> — <strong>branch</strong>: a variation line.
-          A branch whose first ply equals the anchor's ply is an <em>alternative</em> to it;
-          any other ply <em>continues</em> from it.</li>
-        <li><code>{+=}</code> — a <strong>meta block</strong> (only symbols) or, when it holds
-          words, a <strong>comment</strong> kept verbatim.</li>
+        <li><code>@10.</code> points at White&rsquo;s 10th move. <code>10...</code> would point at
+          Black&rsquo;s 10th move instead.</li>
+        <li><code>Qd4</code> is the move itself, repeated as a check digit. If the number and the
+          move disagree, you get a warning &mdash; the note is never quietly attached to the
+          wrong move.</li>
+        <li><code>{+=}</code> is a <em>meta</em> brace: symbols only. <code>+=</code> means
+          &ldquo;White slightly better&rdquo; and becomes the PGN NAG <code>$14</code>.</li>
       </ul>
-      <p class="muted">Move numbers are mandatory in a branch: they are replayed and verified, so an
-        off-by-one slip becomes a warning instead of a mis-placed line.</p>
-    </section>
+      <p class="muted">Collated:</p>
+      <pre class="doc-pre">10. Qd4 $14 e5</pre>
 
-    <section class="card">
-      <div class="row">
-        <h2>Grammar</h2>
-        <span class="spacer"></span>
-        <button class="ghost" type="button" data-copy="grammar">Copy</button>
-      </div>
-      <pre id="grammar" class="doc-pre">Document   ::= ( Comment | Anchor )*
+      <h3>Step 2 · Meta vs. comment</h3>
+      <p class="muted">Add prose next to the symbol &mdash; in its own brace.</p>
+      <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})</pre>
+      <ul class="doc-list">
+        <li>A brace holding <em>only</em> symbols (<code>+=</code>, <code>!</code>, <code>[Crit]</code>&hellip;)
+          is meta: it becomes NAGs and tags.</li>
+        <li>A brace holding any words is a comment, kept verbatim.</li>
+        <li>Never mix the two in one brace: write <code>{+=} {White is a pawn up}</code>, not
+          <code>{+= White is a pawn up}</code>.</li>
+      </ul>
+      <p class="muted">Collated:</p>
+      <pre class="doc-pre">10. Qd4 $14 { The critical decision } e5</pre>
 
-Anchor     ::= "(" "@" MovePath Annotation* Branch* ")"
-MovePath   ::= MoveSpec ( "->" MoveSpec )*
+      <h3>Step 3 · A variation</h3>
+      <p class="muted">Now consider a sideline instead of the played move. Anchor it on
+        Black&rsquo;s 11th move and open a branch with <code>(=&gt; &hellip;)</code>.</p>
+      <pre class="doc-pre">(@11...Qc7
+  (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))</pre>
+      <ul class="doc-list">
+        <li>Every move in a branch carries its number, and the numbers are replayed and checked.
+          A slip warns instead of mis-placing the line.</li>
+        <li>The branch starts with <code>11...</code> &mdash; the anchor&rsquo;s own ply &mdash; so it is an
+          <em>alternative</em> to <code>Qc7</code>, played from the position before it.</li>
+        <li>Marks and comments work on branch moves exactly as on anchor moves.</li>
+      </ul>
+      <p class="muted">Collated:</p>
+      <pre class="doc-pre">11. Qe3 Qc7 (11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 $14 { White is a clear Pawn up. }) 12. Ne2 Nd7</pre>
 
-Branch     ::= "(" "=>" ( MoveSeq UnverifiedTail? | UnverifiedTail ) Anchor* ")"
-MoveSeq    ::= BlackStart PlyPair*
-             | PlyPair+
-BlackStart ::= MoveNum "..." SAN Annotation*
-PlyPair    ::= MoveNum "." SAN Annotation* ( ","? ( MoveNum "..." )? SAN Annotation* )?
+      <h3>Step 4 · Rank alternatives</h3>
+      <p class="muted">Two candidate replies to the same move? Write both branches and rank
+        them with a trailing <code>#n</code> in the last comment.</p>
+      <pre class="doc-pre">(@12...Nd7
+  (=&gt; 12... Na6 13. O-O {+=} {knight heads for c5 #2})
+  (=&gt; 12... Nc6 13. O-O {+=} {presses on d4 #1}))</pre>
+      <ul class="doc-list">
+        <li>Write the branches in any order &mdash; <code>#1</code> sorts first in the output,
+          even though it was written second.</li>
+        <li>The rank is re-emitted at the head of the variation as <code>{ [1] }</code>,
+          so it survives the round-trip through PGN.</li>
+      </ul>
+      <p class="muted">Collated:</p>
+      <pre class="doc-pre">12. Ne2 Nd7 (12... Nc6 { [1] } 13. O-O $14 { presses on d4 }) (12... Na6 { [2] } 13. O-O $14 { knight heads for c5 })</pre>
 
-UnverifiedTail ::= "(" "?" ( Annotation | TailAtom )* ")"
+      <h3>Step 5 · When you can&rsquo;t read it</h3>
+      <p class="muted">Illegible on the page? Wrap the uncertain moves in a
+        <code>( ? &hellip; )</code> tail instead of guessing.</p>
+      <pre class="doc-pre">(@12...Nd7
+  (=&gt; 12... Nc6 13. O-O ( ? 13... Be7 14. Ne4 )))</pre>
+      <ul class="doc-list">
+        <li>Tail contents are preserved as a comment and never played, so the output
+          PGN stays 100% legal no matter how garbled the transcription was.</li>
+        <li>You get one warning pointing at the tail, so nothing is silently dropped.</li>
+      </ul>
+      <p class="muted">Collated:</p>
+      <pre class="doc-pre">(12... Nc6 13. O-O { 13... Be7 14. Ne4 }) *</pre>
 
-Annotation     ::= "{" Body "}"
-Body           ::= MetaToken+ | CommentChar*
-MetaToken      ::= MoveQuality | PositionEval | PositionalGlyph | Tag | VarRank
-MoveSpec       ::= MoveNum Dots SAN
-
-MoveNum         ::= [1-9] [0-9]*
-Dots            ::= "..." | "."
-VarRank         ::= "#" [1-9] [0-9]*
-SAN             ::= Castling | PawnMove | PieceMove
-MoveQuality     ::= "!!" | "??" | "!?" | "?!" | "!" | "?" | "N"
-PositionEval    ::= "+/-" | "-/+" | "+=" | "=+" | "+-" | "-+" | "=" | "~" | "∞"
-PositionalGlyph ::= "init" | "atk" | "comp" | "counter" | "zz"
-Tag             ::= "[" [A-Za-z0-9_-]+ "]"
-CommentChar     ::= [^{}]
-TailAtom        ::= [^ \t\r\n(){}]+</pre>
-    </section>
-
-    <section class="card">
-      <div class="row"><h2>Symbols</h2></div>
-      <div class="doc-grid">
-        <div>
-          <h3>Move quality</h3>
-          <p class="muted"><code>!</code> <code>?</code> <code>!!</code> <code>??</code>
-            <code>!?</code> <code>?!</code> <code>N</code> (novelty)</p>
-          <h3>Evaluation</h3>
-          <p class="muted"><code>=</code> <code>~</code> / <code>∞</code> (unclear)
-            <code>+=</code> <code>=+</code> <code>+/-</code> <code>-/+</code>
-            <code>+-</code> <code>-+</code></p>
-        </div>
-        <div>
-          <h3>Positional</h3>
-          <p class="muted"><code>init</code> initiative · <code>atk</code> attack ·
-            <code>comp</code> compensation · <code>counter</code> counterplay ·
-            <code>zz</code> zugzwang</p>
-          <h3>Tags</h3>
-          <p class="muted"><code>[Crit]</code> <code>[Viz]</code> <code>[Endgame]</code>
-            <code>[Miseval]</code> <code>[Refutation]</code></p>
-        </div>
-      </div>
-      <p class="muted">A critical-position star (<code>☆</code>) drawn on paper becomes
-        <code>{[Crit]}</code>. A variation's rank is the last token of its last comment:
-        <code>{... #1}</code> — it orders sibling variations and is kept as a <code>[1]</code> tag.
-        Anything you cannot read confidently goes in a tail:
-        <code>( ? 21. Qxe4 Nxe4 … )</code> — preserved as a comment, never played.</p>
+      <p class="muted">That&rsquo;s the whole language. The playground&rsquo;s
+        <strong>Reset example</strong> combines all five steps on this game &mdash; edit it
+        freely; if a step above is unclear, change the snippet and watch the PGN change.
+        The reference sections below spell out every shape and symbol.</p>
     </section>
 
     <section class="card" id="playground">
@@ -142,12 +146,97 @@ TailAtom        ::= [^ \t\r\n(){}]+</pre>
     </section>
 
     <section class="card">
+      <div class="row">
+        <h2>The three shapes</h2>
+        <span class="spacer"></span>
+        <a class="button-link" href="#tour">Quick tour ↑</a>
+      </div>
+      <p class="muted">Every chess annotation is one of three shapes (see the tour above for each in action):</p>
+      <ul class="doc-list">
+        <li><code>(@10.Qd4 <em>annotations</em> <em>branches</em>)</code> — <strong>anchor</strong>: attach to
+          the move at ply 10 (White). <code>10...</code> would be Black. The SAN is a check digit.</li>
+        <li><code>(=&gt; 19... Qxc2 20. Nd4, Qe4 …)</code> — <strong>branch</strong>: a variation line.
+          A branch whose first ply equals the anchor's ply is an <em>alternative</em> to it;
+          any other ply <em>continues</em> from it.</li>
+        <li><code>{+=}</code> — a <strong>meta block</strong> (only symbols) or, when it holds
+          words, a <strong>comment</strong> kept verbatim.</li>
+      </ul>
+      <p class="muted">Move numbers are mandatory in a branch: they are replayed and verified, so an
+        off-by-one slip becomes a warning instead of a mis-placed line.</p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <h2>Grammar (reference)</h2>
+        <span class="spacer"></span>
+        <button class="ghost" type="button" data-copy="grammar">Copy</button>
+      </div>
+      <pre id="grammar" class="doc-pre">Document   ::= ( Comment | Anchor )*
+
+Anchor     ::= "(" "@" MovePath Annotation* Branch* ")"
+MovePath   ::= MoveSpec ( "-&gt;" MoveSpec )*
+
+Branch     ::= "(" "=&gt;" ( MoveSeq UnverifiedTail? | UnverifiedTail ) Anchor* ")"
+MoveSeq    ::= BlackStart PlyPair*
+             | PlyPair+
+BlackStart ::= MoveNum "..." SAN Annotation*
+PlyPair    ::= MoveNum "." SAN Annotation* ( ","? ( MoveNum "..." )? SAN Annotation* )?
+
+UnverifiedTail ::= "(" "?" ( Annotation | TailAtom )* ")"
+
+Annotation     ::= "{" Body "}"
+Body           ::= MetaToken+ | CommentChar*
+MetaToken      ::= MoveQuality | PositionEval | PositionalGlyph | Tag | VarRank
+MoveSpec       ::= MoveNum Dots SAN
+
+MoveNum         ::= [1-9] [0-9]*
+Dots            ::= "..." | "."
+VarRank         ::= "#" [1-9] [0-9]*
+SAN             ::= Castling | PawnMove | PieceMove
+MoveQuality     ::= "!!" | "??" | "!?" | "?!" | "!" | "?" | "N"
+PositionEval    ::= "+/-" | "-/+" | "+=" | "=+" | "+-" | "-+" | "=" | "~" | "∞"
+PositionalGlyph ::= "init" | "atk" | "comp" | "counter" | "zz"
+Tag             ::= "[" [A-Za-z0-9_-]+ "]"
+CommentChar     ::= [^{}]
+TailAtom        ::= [^ \t\r\n(){}]+</pre>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>Symbols (reference)</h2></div>
+      <div class="doc-grid">
+        <div>
+          <h3>Move quality</h3>
+          <p class="muted"><code>!</code> <code>?</code> <code>!!</code> <code>??</code>
+            <code>!?</code> <code>?!</code> <code>N</code> (novelty)</p>
+          <h3>Evaluation</h3>
+          <p class="muted"><code>=</code> <code>~</code> / <code>∞</code> (unclear)
+            <code>+=</code> <code>=+</code> <code>+/-</code> <code>-/+</code>
+            <code>+-</code> <code>-+</code></p>
+        </div>
+        <div>
+          <h3>Positional</h3>
+          <p class="muted"><code>init</code> initiative · <code>atk</code> attack ·
+            <code>comp</code> compensation · <code>counter</code> counterplay ·
+            <code>zz</code> zugzwang</p>
+          <h3>Tags</h3>
+          <p class="muted"><code>[Crit]</code> <code>[Viz]</code> <code>[Endgame]</code>
+            <code>[Miseval]</code> <code>[Refutation]</code></p>
+        </div>
+      </div>
+      <p class="muted">A critical-position star (<code>☆</code>) drawn on paper becomes
+        <code>{[Crit]}</code>. A variation's rank is the last token of its last comment:
+        <code>{... #1}</code> — it orders sibling variations and is kept as a <code>[1]</code> tag.
+        Anything you cannot read confidently goes in a tail:
+        <code>( ? 21. Qxe4 Nxe4 … )</code> — preserved as a comment, never played.</p>
+    </section>
+
+    <section class="card">
       <div class="row"><h2>Rules of thumb</h2></div>
       <ol class="doc-list">
         <li>One anchor per noted move; put its variations inside it.</li>
         <li>Numbers everywhere in a branch — only a move's own reply may drop the number after a comma.</li>
         <li>Never mix an evaluation and prose in one brace: <code>{+=} {White is a pawn up}</code>.</li>
-        <li>Nest to attach to a move inside another variation; use <code>-></code> to jump to a node
+        <li>Nest to attach to a move inside another variation; use <code>-&gt;</code> to jump to a node
           that is not on the mainline.</li>
         <li>Rank alternatives with <code>#1</code>, <code>#2</code> … in the last comment of the last move.</li>
         <li>Unsure? Wrap it in a <code>( ? … )</code> tail — the output stays 100% legal.</li>
