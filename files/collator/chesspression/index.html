@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chesspression — annotation s-expressions</title>
+  <style>.tour-step{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.tour-split{grid-template-columns:1fr 1.7fr;align-items:start;gap:16px;margin:10px 0 4px;display:grid}@media (max-width:760px){.tour-split{grid-template-columns:1fr}}.tour-split pre{white-space:pre-wrap;word-break:break-word}.tour-split img{border:1px solid var(--line);border-radius:8px;width:100%;height:auto;display:block}.tour-split figure{margin:0}.tour-split mark{color:inherit;background:#c98a4b61;border-radius:3px;padding:0 2px}</style>
   <script type="module" crossorigin src="../assets/chesspression-BThXauFf.js"></script>
   <link rel="modulepreload" crossorigin href="../assets/collate-DSvlQpsc.js">
   <link rel="stylesheet" crossorigin href="../assets/collate-BgLkaJAO.css">
@@ -25,88 +26,150 @@
         <span class="spacer"></span>
         <a class="button-link" href="#playground">Playground ↓</a>
       </div>
-      <p class="muted">Work through the five steps in order — each adds exactly one idea.
-        All five annotate the same base game (Lasker–Tarrasch, 1908, game 7), the game
-        pre-loaded in the playground below:</p>
-      <pre class="doc-pre">1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Bb4 5. Bd3 dxe4 6. Bxe4 c5 7. dxc5 Bxc3+
-8. bxc3 Qa5 9. Bxf6 gxf6 10. Qd4 e5 11. Qe3 Qc7 12. Ne2 Nd7 *</pre>
+      <p class="muted">One game, built up step by step. On the left is the Chesspression
+        you write (the new part is <mark>highlighted</mark>); on the right is how the game
+        renders afterwards — board, move list, glyphs and comments. Nothing changes
+        except the highlighted part, so watch the right-hand picture change.</p>
 
-      <h3>Step 1 · Anchor a move</h3>
-      <p class="muted">The smallest useful annotation: mark one move as slightly better for White.</p>
-      <pre class="doc-pre">(@10.Qd4 {+=})</pre>
-      <ul class="doc-list">
-        <li><code>@10.</code> points at White&rsquo;s 10th move. <code>10...</code> would point at
-          Black&rsquo;s 10th move instead.</li>
-        <li><code>Qd4</code> is the move itself, repeated as a check digit. If the number and the
-          move disagree, you get a warning &mdash; the note is never quietly attached to the
-          wrong move.</li>
-        <li><code>{+=}</code> is a <em>meta</em> brace: symbols only. <code>+=</code> means
-          &ldquo;White slightly better&rdquo; and becomes the PGN NAG <code>$14</code>.</li>
-      </ul>
-      <p class="muted">Collated:</p>
-      <pre class="doc-pre">10. Qd4 $14 e5</pre>
+      <section class="tour-step">
+        <h3>Step 0 · The base game</h3>
+        <p class="muted">First, the game with no notes at all — the plain PGN the collator starts from.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Base PGN — moves only</div>
+            <pre class="doc-pre">1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Bb4
+5. Bd3 dxe4 6. Bxe4 c5 7. dxc5 Bxc3+
+8. bxc3 Qa5 9. Bxf6 gxf6 10. Qd4 e5
+11. Qe3 Qc7 12. Ne2 Nd7 *</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step0-D0MUVpaZ.png" alt="Board after 12...Nd7 and the clean move list, moves 1 to 12 with no annotations">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li>The board shows the final position (after <code>12...Nd7</code>, the last move highlighted).</li>
+          <li>The move list is just moves — no glyphs, no comments yet.</li>
+        </ul>
+      </section>
 
-      <h3>Step 2 · Meta vs. comment</h3>
-      <p class="muted">Add prose next to the symbol &mdash; in its own brace.</p>
-      <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})</pre>
-      <ul class="doc-list">
-        <li>A brace holding <em>only</em> symbols (<code>+=</code>, <code>!</code>, <code>[Crit]</code>&hellip;)
-          is meta: it becomes NAGs and tags.</li>
-        <li>A brace holding any words is a comment, kept verbatim.</li>
-        <li>Never mix the two in one brace: write <code>{+=} {White is a pawn up}</code>, not
-          <code>{+= White is a pawn up}</code>.</li>
-      </ul>
-      <p class="muted">Collated:</p>
-      <pre class="doc-pre">10. Qd4 $14 { The critical decision } e5</pre>
+      <section class="tour-step">
+        <h3>Step 1 · Anchor a move</h3>
+        <p class="muted">The smallest useful annotation: mark White&rsquo;s 10th move as slightly better for White.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Chesspression</div>
+            <pre class="doc-pre">(<mark>@10.Qd4 {+=}</mark>)</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step1-BNXQgYNX.png" alt="Move list now shows an orange evaluation glyph after 10.Qd4">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li><code>@10.</code> points at White&rsquo;s 10th move (<code>10...</code> = Black&rsquo;s). <code>Qd4</code> is
+            repeated as a check digit — a mismatch warns instead of mis-placing the note.</li>
+          <li><code>{+=}</code> is symbols-only, so it becomes the evaluation glyph you see in orange after <code>Qd4</code>.</li>
+        </ul>
+      </section>
 
-      <h3>Step 3 · A variation</h3>
-      <p class="muted">Now consider a sideline instead of the played move. Anchor it on
-        Black&rsquo;s 11th move and open a branch with <code>(=&gt; &hellip;)</code>.</p>
-      <pre class="doc-pre">(@11...Qc7
-  (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))</pre>
-      <ul class="doc-list">
-        <li>Every move in a branch carries its number, and the numbers are replayed and checked.
-          A slip warns instead of mis-placing the line.</li>
-        <li>The branch starts with <code>11...</code> &mdash; the anchor&rsquo;s own ply &mdash; so it is an
-          <em>alternative</em> to <code>Qc7</code>, played from the position before it.</li>
-        <li>Marks and comments work on branch moves exactly as on anchor moves.</li>
-      </ul>
-      <p class="muted">Collated:</p>
-      <pre class="doc-pre">11. Qe3 Qc7 (11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 $14 { White is a clear Pawn up. }) 12. Ne2 Nd7</pre>
+      <section class="tour-step">
+        <h3>Step 2 · Add a comment</h3>
+        <p class="muted">Prose goes in its own brace, right next to the symbol.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Chesspression</div>
+            <pre class="doc-pre">(@10.Qd4 {+=} <mark>{The critical decision}</mark>)</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step2-BHTKwUuN.png" alt="The comment The critical decision now appears after 10.Qd4 in the move list">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li>A brace with any words is a comment, kept verbatim (blue italic in the render).</li>
+          <li>Never mix symbol and prose in one brace: <code>{+=} {White is a pawn up}</code>.</li>
+        </ul>
+      </section>
 
-      <h3>Step 4 · Rank alternatives</h3>
-      <p class="muted">Two candidate replies to the same move? Write both branches and rank
-        them with a trailing <code>#n</code> in the last comment.</p>
-      <pre class="doc-pre">(@12...Nd7
-  (=&gt; 12... Na6 13. O-O {+=} {knight heads for c5 #2})
-  (=&gt; 12... Nc6 13. O-O {+=} {presses on d4 #1}))</pre>
-      <ul class="doc-list">
-        <li>Write the branches in any order &mdash; <code>#1</code> sorts first in the output,
-          even though it was written second.</li>
-        <li>The rank is re-emitted at the head of the variation as <code>{ [1] }</code>,
-          so it survives the round-trip through PGN.</li>
-      </ul>
-      <p class="muted">Collated:</p>
-      <pre class="doc-pre">12. Ne2 Nd7 (12... Nc6 { [1] } 13. O-O $14 { presses on d4 }) (12... Na6 { [2] } 13. O-O $14 { knight heads for c5 })</pre>
+      <section class="tour-step">
+        <h3>Step 3 · A variation</h3>
+        <p class="muted">Now examine a sideline instead of Black&rsquo;s played 11th move.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Chesspression</div>
+            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
 
-      <h3>Step 5 · When you can&rsquo;t read it</h3>
-      <p class="muted">Illegible on the page? Wrap the uncertain moves in a
-        <code>( ? &hellip; )</code> tail instead of guessing.</p>
-      <pre class="doc-pre">(@12...Nd7
-  (=&gt; 12... Nc6 13. O-O ( ? 13... Be7 14. Ne4 )))</pre>
-      <ul class="doc-list">
-        <li>Tail contents are preserved as a comment and never played, so the output
-          PGN stays 100% legal no matter how garbled the transcription was.</li>
-        <li>You get one warning pointing at the tail, so nothing is silently dropped.</li>
-      </ul>
-      <p class="muted">Collated:</p>
-      <pre class="doc-pre">(12... Nc6 13. O-O { 13... Be7 14. Ne4 }) *</pre>
+(@11...Qc7
+    <mark>(=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.})</mark>)</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step3-B4ceHbGE.png" alt="An indented variation line appears under 11...Qc7, ending with an evaluation glyph and comment">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li><code>(=&gt; …)</code> opens a variation. Every move carries its number, replayed and checked.</li>
+          <li>Starting at the anchor&rsquo;s own ply (<code>11...</code>) makes it an <em>alternative</em> to <code>Qc7</code> — see it indented under move 11.</li>
+        </ul>
+      </section>
 
-      <p class="muted">That&rsquo;s the whole language. The playground&rsquo;s
-        <strong>Reset example</strong> combines all five steps on this game &mdash; edit it
-        freely; if a step above is unclear, change the snippet and watch the PGN change.
-        The reference sections below spell out every shape and symbol.</p>
+      <section class="tour-step">
+        <h3>Step 4 · Rank two alternatives</h3>
+        <p class="muted">Two candidate replies to <code>12...Nd7</code> seen in the notes? Write both, rank them.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Chesspression</div>
+            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
+
+(@11...Qc7
+    (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))
+
+(@12...Nd7
+    <mark>(=&gt; 12... Na6 13. O-O {+=} {knight heads for c5 #2})
+    (=&gt; 12... Nc6 13. O-O {+=} {presses on d4 #1})</mark>)</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step4-egSHZ-sO.png" alt="Two variation lines under 12...Nd7, ordered Nc6 first with a [1] tag, then Na6 with [2]">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li>Write them in any order — trailing <code>#1</code> sorts first in the render and is re-emitted as <code>{ [1] }</code>.</li>
+          <li>Mainline stays first; unranked variations follow ranked ones.</li>
+        </ul>
+      </section>
+
+      <section class="tour-step">
+        <h3>Step 5 · When you can&rsquo;t read it</h3>
+        <p class="muted">Illegible on the page? Wrap the uncertain moves in a <code>( ? … )</code> tail instead of guessing.</p>
+        <div class="tour-split">
+          <div>
+            <div class="doc-label">Chesspression</div>
+            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
+
+(@11...Qc7
+    (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))
+
+(@12...Nd7
+    (=&gt; 12... Nc6 13. O-O <mark>( ? 13... Be7 14. Ne4 )</mark>))</pre>
+          </div>
+          <figure>
+            <div class="doc-label">Rendered</div>
+            <img src="../assets/step5-BfX-Rzwk.png" alt="The uncertain moves appear as a preserved comment after 13.O-O, not as played moves">
+          </figure>
+        </div>
+        <ul class="doc-list">
+          <li>Tail contents are preserved as a comment (blue italic at the end of the line) and never played — the PGN stays 100% legal.</li>
+          <li>You get one warning pointing at the tail, so nothing is silently dropped.</li>
+        </ul>
+      </section>
+
+      <p class="muted">That&rsquo;s the whole language. The playground below combines these steps —
+        edit it freely and watch the collated PGN change. The reference sections after it
+        spell out every shape and symbol.</p>
     </section>
+
 
     <section class="card" id="playground">
       <div class="row">
