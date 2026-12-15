@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chesspression — annotation s-expressions</title>
-  <style>.tour-step{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.tour-split{grid-template-columns:1fr 1.7fr;align-items:start;gap:16px;margin:10px 0 4px;display:grid}@media (max-width:760px){.tour-split{grid-template-columns:1fr}}.tour-split pre{white-space:pre-wrap;word-break:break-word}.tour-split img{border:1px solid var(--line);border-radius:8px;width:100%;height:auto;display:block}.tour-split figure{margin:0}.tour-split mark{color:inherit;background:#c98a4b61;border-radius:3px;padding:0 2px}</style>
+  <style>.tour-step{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.tour-split{grid-template-columns:1.7fr 1fr;align-items:stretch;gap:16px;margin:10px 0 4px;display:grid}.tour-codecol{flex-direction:column;display:flex}.tour-codecol pre{flex:1;align-items:center;display:flex}.tour-code-inner{display:block}@media (max-width:760px){.tour-split{grid-template-columns:1fr}}.tour-split pre{white-space:pre-wrap;word-break:break-word}.tour-split img{border:1px solid var(--line);border-radius:8px;width:100%;height:auto;display:block}.tour-split figure{margin:0}.diff-add{color:#a9d8b4;background:#17351f;border-radius:3px;padding:0 2px}.diff-del{color:#e8a9a9;background:#3a1f1f;border-radius:3px;padding:0 2px;text-decoration:line-through}.syn-anchor,.syn-branch{color:#e0a458;font-weight:700}.syn-meta{color:#8fd694;font-weight:600}.syn-comment{color:#9db8d2;font-style:italic}.syn-tail{color:#e88a8a;font-weight:700}.ebnf-nt{color:var(--accent-2);font-weight:600}.ebnf-lit{color:#a9d8b4}.ebnf-op{color:var(--muted)}</style>
   <script type="module" crossorigin src="../assets/chesspression-BThXauFf.js"></script>
   <link rel="modulepreload" crossorigin href="../assets/collate-DSvlQpsc.js">
   <link rel="stylesheet" crossorigin href="../assets/collate-BgLkaJAO.css">
@@ -26,26 +26,26 @@
         <span class="spacer"></span>
         <a class="button-link" href="#playground">Playground ↓</a>
       </div>
-      <p class="muted">One game, built up step by step. On the left is the Chesspression
-        you write (the new part is <mark>highlighted</mark>); on the right is how the game
-        renders afterwards — board, move list, glyphs and comments. Nothing changes
-        except the highlighted part, so watch the right-hand picture change.</p>
+      <p class="muted">One game, built up step by step. On the left is how the game renders
+        — board, move list, glyphs and comments. On the right is the Chesspression
+        source as a <strong>diff against the previous step</strong>: <span class="diff-add">green = added</span>,
+        <span class="diff-del">red = removed</span>, plain = unchanged. Nothing else changes,
+        so watch the left-hand picture change.</p>
 
       <section class="tour-step">
         <h3>Step 0 · The base game</h3>
         <p class="muted">First, the game with no notes at all — the plain PGN the collator starts from.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Base PGN — moves only</div>
-            <pre class="doc-pre">1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Bb4
-5. Bd3 dxe4 6. Bxe4 c5 7. dxc5 Bxc3+
-8. bxc3 Qa5 9. Bxf6 gxf6 10. Qd4 e5
-11. Qe3 Qc7 12. Ne2 Nd7 *</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step0-D0MUVpaZ.png" alt="Board after 12...Nd7 and the clean move list, moves 1 to 12 with no annotations">
+            <img src="../assets/step0-BAxd3Jqf.png" alt="Board after 12...Nd7 and the clean move list, moves 1 to 12 with no annotations">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Base PGN — moves only</div>
+            <pre class="doc-pre"><span class="tour-code-inner">1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Bb4
+5. Bd3 dxe4 6. Bxe4 c5 7. dxc5 Bxc3+
+8. bxc3 Qa5 9. Bxf6 gxf6 10. Qd4 e5
+11. Qe3 Qc7 12. Ne2 Nd7 *</span></pre>
+          </div>
         </div>
         <ul class="doc-list">
           <li>The board shows the final position (after <code>12...Nd7</code>, the last move highlighted).</li>
@@ -57,14 +57,13 @@
         <h3>Step 1 · Anchor a move</h3>
         <p class="muted">The smallest useful annotation: mark White&rsquo;s 10th move as slightly better for White.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Chesspression</div>
-            <pre class="doc-pre">(<mark>@10.Qd4 {+=}</mark>)</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step1-BNXQgYNX.png" alt="Move list now shows an orange evaluation glyph after 10.Qd4">
+            <img src="../assets/step1-CEf5BhAI.png" alt="Move list now shows an orange evaluation glyph after 10.Qd4">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Chesspression — diff</div>
+            <pre class="doc-pre"><span class="tour-code-inner"><span class="diff-add">(<span class="syn-anchor">@10.Qd4</span> <span class="syn-meta">{+=}</span>)</span></span></pre>
+          </div>
         </div>
         <ul class="doc-list">
           <li><code>@10.</code> points at White&rsquo;s 10th move (<code>10...</code> = Black&rsquo;s). <code>Qd4</code> is
@@ -77,14 +76,13 @@
         <h3>Step 2 · Add a comment</h3>
         <p class="muted">Prose goes in its own brace, right next to the symbol.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Chesspression</div>
-            <pre class="doc-pre">(@10.Qd4 {+=} <mark>{The critical decision}</mark>)</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step2-BHTKwUuN.png" alt="The comment The critical decision now appears after 10.Qd4 in the move list">
+            <img src="../assets/step2-D-Nt_l3L.png" alt="The comment The critical decision now appears after 10.Qd4 in the move list">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Chesspression — diff</div>
+            <pre class="doc-pre"><span class="tour-code-inner">(<span class="syn-anchor">@10.Qd4</span> <span class="syn-meta">{+=}</span> <span class="diff-add"><span class="syn-comment">{The critical decision}</span></span>)</span></pre>
+          </div>
         </div>
         <ul class="doc-list">
           <li>A brace with any words is a comment, kept verbatim (blue italic in the render).</li>
@@ -96,17 +94,16 @@
         <h3>Step 3 · A variation</h3>
         <p class="muted">Now examine a sideline instead of Black&rsquo;s played 11th move.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Chesspression</div>
-            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
-
-(@11...Qc7
-    <mark>(=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.})</mark>)</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step3-B4ceHbGE.png" alt="An indented variation line appears under 11...Qc7, ending with an evaluation glyph and comment">
+            <img src="../assets/step3-D_PK_WFd.png" alt="An indented variation line appears under 11...Qc7, ending with an evaluation glyph and comment">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Chesspression — diff</div>
+            <pre class="doc-pre"><span class="tour-code-inner">(<span class="syn-anchor">@10.Qd4</span> <span class="syn-meta">{+=}</span> <span class="syn-comment">{The critical decision}</span>)
+
+<span class="diff-add">(<span class="syn-anchor">@11...Qc7</span>
+    (<span class="syn-branch">=&gt;</span> 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 <span class="syn-meta">{+=}</span> <span class="syn-comment">{White is a clear Pawn up.}</span>))</span></span></pre>
+          </div>
         </div>
         <ul class="doc-list">
           <li><code>(=&gt; …)</code> opens a variation. Every move carries its number, replayed and checked.</li>
@@ -118,21 +115,20 @@
         <h3>Step 4 · Rank two alternatives</h3>
         <p class="muted">Two candidate replies to <code>12...Nd7</code> seen in the notes? Write both, rank them.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Chesspression</div>
-            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
-
-(@11...Qc7
-    (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))
-
-(@12...Nd7
-    <mark>(=&gt; 12... Na6 13. O-O {+=} {knight heads for c5 #2})
-    (=&gt; 12... Nc6 13. O-O {+=} {presses on d4 #1})</mark>)</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step4-egSHZ-sO.png" alt="Two variation lines under 12...Nd7, ordered Nc6 first with a [1] tag, then Na6 with [2]">
+            <img src="../assets/step4-BK-p7g0Z.png" alt="Two variation lines under 12...Nd7, ordered Nc6 first with a [1] tag, then Na6 with [2]">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Chesspression — diff</div>
+            <pre class="doc-pre"><span class="tour-code-inner">(<span class="syn-anchor">@10.Qd4</span> <span class="syn-meta">{+=}</span> <span class="syn-comment">{The critical decision}</span>)
+
+(<span class="syn-anchor">@11...Qc7</span>
+    (<span class="syn-branch">=&gt;</span> 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 <span class="syn-meta">{+=}</span> <span class="syn-comment">{White is a clear Pawn up.}</span>))
+
+<span class="diff-add">(<span class="syn-anchor">@12...Nd7</span>
+    (<span class="syn-branch">=&gt;</span> 12... Na6 13. O-O <span class="syn-meta">{+=}</span> <span class="syn-comment">{knight heads for c5 #2}</span>)
+    (<span class="syn-branch">=&gt;</span> 12... Nc6 13. O-O <span class="syn-meta">{+=}</span> <span class="syn-comment">{presses on d4 #1}</span>))</span></span></pre>
+          </div>
         </div>
         <ul class="doc-list">
           <li>Write them in any order — trailing <code>#1</code> sorts first in the render and is re-emitted as <code>{ [1] }</code>.</li>
@@ -144,23 +140,24 @@
         <h3>Step 5 · When you can&rsquo;t read it</h3>
         <p class="muted">Illegible on the page? Wrap the uncertain moves in a <code>( ? … )</code> tail instead of guessing.</p>
         <div class="tour-split">
-          <div>
-            <div class="doc-label">Chesspression</div>
-            <pre class="doc-pre">(@10.Qd4 {+=} {The critical decision})
-
-(@11...Qc7
-    (=&gt; 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 {+=} {White is a clear Pawn up.}))
-
-(@12...Nd7
-    (=&gt; 12... Nc6 13. O-O <mark>( ? 13... Be7 14. Ne4 )</mark>))</pre>
-          </div>
           <figure>
             <div class="doc-label">Rendered</div>
-            <img src="../assets/step5-BfX-Rzwk.png" alt="The uncertain moves appear as a preserved comment after 13.O-O, not as played moves">
+            <img src="../assets/step5-DF4zrdTn.png" alt="The uncertain moves appear as a preserved comment after 13.O-O, not as played moves">
           </figure>
+          <div class="tour-codecol"><div class="doc-label">Chesspression — diff</div>
+            <pre class="doc-pre"><span class="tour-code-inner">(<span class="syn-anchor">@10.Qd4</span> <span class="syn-meta">{+=}</span> <span class="syn-comment">{The critical decision}</span>)
+
+(<span class="syn-anchor">@11...Qc7</span>
+    (<span class="syn-branch">=&gt;</span> 11... Na6 12. c6 Qc7 13. cxb7 Bxb7 14. Bxb7 Qxb7 15. Nf3 <span class="syn-meta">{+=}</span> <span class="syn-comment">{White is a clear Pawn up.}</span>))
+
+(<span class="syn-anchor">@12...Nd7</span>
+    <span class="diff-del">(<span class="syn-branch">=&gt;</span> 12... Na6 13. O-O <span class="syn-meta">{+=}</span> <span class="syn-comment">{knight heads for c5 #2}</span>)</span>
+    <span class="diff-del">(<span class="syn-branch">=&gt;</span> 12... Nc6 13. O-O <span class="syn-meta">{+=}</span> <span class="syn-comment">{presses on d4 #1}</span>)</span>
+    <span class="diff-add">(<span class="syn-branch">=&gt;</span> 12... Nc6 13. O-O <span class="syn-tail">( ?</span> 13... Be7 14. Ne4 ))</span>)</span></pre>
+          </div>
         </div>
         <ul class="doc-list">
-          <li>Tail contents are preserved as a comment (blue italic at the end of the line) and never played — the PGN stays 100% legal.</li>
+          <li>Replace the ranked guesswork (red) with a verified line plus a tail (green): tail contents are preserved as a comment and never played, so the PGN stays 100% legal.</li>
           <li>You get one warning pointing at the tail, so nothing is silently dropped.</li>
         </ul>
       </section>
@@ -169,6 +166,7 @@
         edit it freely and watch the collated PGN change. The reference sections after it
         spell out every shape and symbol.</p>
     </section>
+
 
 
     <section class="card" id="playground">
@@ -234,34 +232,34 @@
         <span class="spacer"></span>
         <button class="ghost" type="button" data-copy="grammar">Copy</button>
       </div>
-      <pre id="grammar" class="doc-pre">Document   ::= ( Comment | Anchor )*
+      <pre id="grammar" class="doc-pre"><span class="ebnf-nt">Document</span>   <span class="ebnf-op">::=</span> <span class="ebnf-op">(</span> <span class="ebnf-nt">Comment</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">Anchor</span> <span class="ebnf-op">)</span><span class="ebnf-op">*</span>
 
-Anchor     ::= "(" "@" MovePath Annotation* Branch* ")"
-MovePath   ::= MoveSpec ( "-&gt;" MoveSpec )*
+<span class="ebnf-nt">Anchor</span>     <span class="ebnf-op">::=</span> <span class="ebnf-lit">"("</span> <span class="ebnf-lit">"@"</span> <span class="ebnf-nt">MovePath</span> <span class="ebnf-nt">Annotation</span><span class="ebnf-op">*</span> <span class="ebnf-nt">Branch</span><span class="ebnf-op">*</span> <span class="ebnf-lit">")"</span>
+<span class="ebnf-nt">MovePath</span>   <span class="ebnf-op">::=</span> <span class="ebnf-nt">MoveSpec</span> <span class="ebnf-op">(</span> <span class="ebnf-lit">"-&gt;"</span> <span class="ebnf-nt">MoveSpec</span> <span class="ebnf-op">)</span><span class="ebnf-op">*</span>
 
-Branch     ::= "(" "=&gt;" ( MoveSeq UnverifiedTail? | UnverifiedTail ) Anchor* ")"
-MoveSeq    ::= BlackStart PlyPair*
-             | PlyPair+
-BlackStart ::= MoveNum "..." SAN Annotation*
-PlyPair    ::= MoveNum "." SAN Annotation* ( ","? ( MoveNum "..." )? SAN Annotation* )?
+<span class="ebnf-nt">Branch</span>     <span class="ebnf-op">::=</span> <span class="ebnf-lit">"("</span> <span class="ebnf-lit">"=&gt;"</span> <span class="ebnf-op">(</span> <span class="ebnf-nt">MoveSeq</span> <span class="ebnf-nt">UnverifiedTail</span><span class="ebnf-op">?</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">UnverifiedTail</span> <span class="ebnf-op">)</span> <span class="ebnf-nt">Anchor</span><span class="ebnf-op">*</span> <span class="ebnf-lit">")"</span>
+<span class="ebnf-nt">MoveSeq</span>    <span class="ebnf-op">::=</span> <span class="ebnf-nt">BlackStart</span> <span class="ebnf-nt">PlyPair</span><span class="ebnf-op">*</span>
+             <span class="ebnf-op">|</span> <span class="ebnf-nt">PlyPair</span><span class="ebnf-op">+</span>
+<span class="ebnf-nt">BlackStart</span> <span class="ebnf-op">::=</span> <span class="ebnf-nt">MoveNum</span> <span class="ebnf-lit">"..."</span> <span class="ebnf-nt">SAN</span> <span class="ebnf-nt">Annotation</span><span class="ebnf-op">*</span>
+<span class="ebnf-nt">PlyPair</span>    <span class="ebnf-op">::=</span> <span class="ebnf-nt">MoveNum</span> <span class="ebnf-lit">"."</span> <span class="ebnf-nt">SAN</span> <span class="ebnf-nt">Annotation</span><span class="ebnf-op">*</span> <span class="ebnf-op">(</span> <span class="ebnf-lit">","</span><span class="ebnf-op">?</span> <span class="ebnf-op">(</span> <span class="ebnf-nt">MoveNum</span> <span class="ebnf-lit">"..."</span> <span class="ebnf-op">)</span><span class="ebnf-op">?</span> <span class="ebnf-nt">SAN</span> <span class="ebnf-nt">Annotation</span><span class="ebnf-op">*</span> <span class="ebnf-op">)</span><span class="ebnf-op">?</span>
 
-UnverifiedTail ::= "(" "?" ( Annotation | TailAtom )* ")"
+<span class="ebnf-nt">UnverifiedTail</span> <span class="ebnf-op">::=</span> <span class="ebnf-lit">"("</span> <span class="ebnf-lit">"?"</span> <span class="ebnf-op">(</span> <span class="ebnf-nt">Annotation</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">TailAtom</span> <span class="ebnf-op">)</span><span class="ebnf-op">*</span> <span class="ebnf-lit">")"</span>
 
-Annotation     ::= "{" Body "}"
-Body           ::= MetaToken+ | CommentChar*
-MetaToken      ::= MoveQuality | PositionEval | PositionalGlyph | Tag | VarRank
-MoveSpec       ::= MoveNum Dots SAN
+<span class="ebnf-nt">Annotation</span>     <span class="ebnf-op">::=</span> <span class="ebnf-lit">"{"</span> <span class="ebnf-nt">Body</span> <span class="ebnf-lit">"}"</span>
+<span class="ebnf-nt">Body</span>           <span class="ebnf-op">::=</span> <span class="ebnf-nt">MetaToken</span><span class="ebnf-op">+</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">CommentChar</span><span class="ebnf-op">*</span>
+<span class="ebnf-nt">MetaToken</span>      <span class="ebnf-op">::=</span> <span class="ebnf-nt">MoveQuality</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">PositionEval</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">PositionalGlyph</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">Tag</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">VarRank</span>
+<span class="ebnf-nt">MoveSpec</span>       <span class="ebnf-op">::=</span> <span class="ebnf-nt">MoveNum</span> <span class="ebnf-nt">Dots</span> <span class="ebnf-nt">SAN</span>
 
-MoveNum         ::= [1-9] [0-9]*
-Dots            ::= "..." | "."
-VarRank         ::= "#" [1-9] [0-9]*
-SAN             ::= Castling | PawnMove | PieceMove
-MoveQuality     ::= "!!" | "??" | "!?" | "?!" | "!" | "?" | "N"
-PositionEval    ::= "+/-" | "-/+" | "+=" | "=+" | "+-" | "-+" | "=" | "~" | "∞"
-PositionalGlyph ::= "init" | "atk" | "comp" | "counter" | "zz"
-Tag             ::= "[" [A-Za-z0-9_-]+ "]"
-CommentChar     ::= [^{}]
-TailAtom        ::= [^ \t\r\n(){}]+</pre>
+<span class="ebnf-nt">MoveNum</span>         <span class="ebnf-op">::=</span> [1-9] [0-9]<span class="ebnf-op">*</span>
+<span class="ebnf-nt">Dots</span>            <span class="ebnf-op">::=</span> <span class="ebnf-lit">"..."</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"."</span>
+<span class="ebnf-nt">VarRank</span>         <span class="ebnf-op">::=</span> <span class="ebnf-lit">"#"</span> [1-9] [0-9]<span class="ebnf-op">*</span>
+<span class="ebnf-nt">SAN</span>             <span class="ebnf-op">::=</span> <span class="ebnf-nt">Castling</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">PawnMove</span> <span class="ebnf-op">|</span> <span class="ebnf-nt">PieceMove</span>
+<span class="ebnf-nt">MoveQuality</span>     <span class="ebnf-op">::=</span> <span class="ebnf-lit">"!!"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"??"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"!?"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"?!"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"!"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"?"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"N"</span>
+<span class="ebnf-nt">PositionEval</span>    <span class="ebnf-op">::=</span> <span class="ebnf-lit">"+/-"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"-/+"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"+="</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"=+"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"+-"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"-+"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"="</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"~"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"∞"</span>
+<span class="ebnf-nt">PositionalGlyph</span> <span class="ebnf-op">::=</span> <span class="ebnf-lit">"init"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"atk"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"comp"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"counter"</span> <span class="ebnf-op">|</span> <span class="ebnf-lit">"zz"</span>
+<span class="ebnf-nt">Tag</span>             <span class="ebnf-op">::=</span> <span class="ebnf-lit">"["</span> [A-Za-z0-9_-]<span class="ebnf-op">+</span> <span class="ebnf-lit">"]"</span>
+<span class="ebnf-nt">CommentChar</span>     <span class="ebnf-op">::=</span> [^{}]
+<span class="ebnf-nt">TailAtom</span>        <span class="ebnf-op">::=</span> [^ \t\r\n(){}]<span class="ebnf-op">+</span></pre>
     </section>
 
     <section class="card">
