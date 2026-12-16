@@ -309,6 +309,11 @@
     color: #eee;
     font-size: 1.3rem;
   }
+  #runTime {
+    color: #aaa;
+    font-size: 1rem;
+    min-height: 1.2em;
+  }
   #pgnOutput {
     width: 100%;
     height: 280px;
@@ -744,6 +749,7 @@
 <!-- END RUN -->
 <div id="endRun">
   <h2>Run Complete</h2>
+  <div id="runTime"></div>
   <textarea id="pgnOutput" readonly></textarea>
   <button id="copyBtn" onclick="copyPgn()">Copy PGN</button>
   <div class="setup-actions">
@@ -786,6 +792,16 @@ let displayMode = localStorage.getItem('solitaire_chess_mode') || 'zen';
 let timerInterval = null;
 let timerSeconds = 0;
 let timerEnabled = true;
+// Remaining-ms timer model (pause-while-hidden): the countdown is derived
+// from timestamps, never decremented per tick, so background throttling
+// cannot drift it. `timerRemainingMs` is the persisted truth; the segment
+// start is in-memory only. `activeMs` accumulates visible playing time for
+// the whole-analysis total shown at completion.
+let timerRemainingMs = 0;
+let timerSegmentStart = null;
+let activeMs = 0;
+let activeSegmentStart = null;
+const ACTIVE_GAME_KEY = 'solitaire_chess_active';
 
 // ── PGN Parser ──
 function parsePGN(raw) {
@@ -909,6 +925,7 @@ function startGame() {
   if (window._resuming && game) {
     const newSide = side;
     const oldSide = game._startedSide;
+    const prevTimerMinutes = timerMinutes;
     timerMinutes = Math.max(0, parseInt(document.getElementById('timerInput').value, 10) || 0);
     timerEnabled = timerMinutes > 0;
 
@@ -924,11 +941,14 @@ function startGame() {
       const timerEl = document.getElementById('timer');
       if (timerEnabled) {
         timerEl.classList.remove('hidden');
-        startTimer();
+        // Restore the frozen remaining time — unless the user changed the
+        // minutes-per-move setting, which resets the current move's clock.
+        startTimer(timerMinutes !== prevTimerMinutes);
       } else {
         timerEl.classList.add('hidden');
         stopTimer();
       }
+      startActiveSegment();
       applyMode();
       syncControlHighlights();
       return;
@@ -947,6 +967,11 @@ function startGame() {
   document.getElementById('startBtn').textContent = 'Start';
   rawPgn = raw;
   currentGameId = Date.now();
+  activeMs = 0;
+  activeSegmentStart = null;
+  timerRemainingMs = 0;
+  timerSegmentStart = null;
+  localStorage.setItem(ACTIVE_GAME_KEY, String(currentGameId));
 
   timerMinutes = Math.max(0, parseInt(document.getElementById('timerInput').value, 10) || 0);
   timerEnabled = timerMinutes > 0;
@@ -1015,10 +1040,11 @@ function startGame() {
   const timerEl = document.getElementById('timer');
   if (timerEnabled) {
     timerEl.classList.remove('hidden');
-    startTimer();
+    startTimer(true);
   } else {
     timerEl.classList.add('hidden');
   }
+  startActiveSegment();
 
   // Apply layout mode (moves comment box + DOM arrangement)
   applyMode();
@@ -1195,34 +1221,98 @@ function updateMoveSelector() {
 }
 
 // ── Timer ──
-function startTimer() {
+// Remaining-ms model: a segment runs from `timerSegmentStart` until folded
+// (hidden / pagehide / settings / history / next move). Tick = display only.
+function timerNowMs() {
+  if (timerSegmentStart === null) return Math.max(0, timerRemainingMs);
+  return Math.max(0, timerRemainingMs - (performance.now() - timerSegmentStart));
+}
+
+function foldTimerSegment() {
+  timerRemainingMs = timerNowMs();
+  timerSegmentStart = null;
+}
+
+function startTimer(reset) {
   stopTimer();
-  timerSeconds = timerMinutes * 60;
+  if (reset) timerRemainingMs = timerMinutes * 60000;
+  if (timerEnabled && game && stepIndex < totalSteps && !document.hidden) {
+    timerSegmentStart = performance.now();
+    timerInterval = setInterval(() => {
+      updateTimerDisplay();
+      if (timerNowMs() <= 0) {
+        foldTimerSegment();
+        stopTimer();
+        updateTimerDisplay();
+      }
+    }, 250);
+  }
   updateTimerDisplay();
-  timerInterval = setInterval(() => {
-    timerSeconds--;
-    updateTimerDisplay();
-    if (timerSeconds <= 0) {
-      stopTimer();
-    }
-  }, 1000);
 }
 
 function stopTimer() {
+  foldTimerSegment();
   if (timerInterval) {
     clearInterval(timerInterval);
     timerInterval = null;
   }
 }
 
+// ── Active (visible playing) time ──
+function activeNowMs() {
+  if (activeSegmentStart === null) return activeMs;
+  return activeMs + (performance.now() - activeSegmentStart);
+}
+
+function foldActiveSegment() {
+  activeMs = activeNowMs();
+  activeSegmentStart = null;
+}
+
+function isPlayingView() {
+  return document.getElementById('playing').style.display === 'flex';
+}
+
+function startActiveSegment() {
+  if (activeSegmentStart !== null || !game || stepIndex >= totalSteps) return;
+  if (document.hidden || !isPlayingView()) return;
+  activeSegmentStart = performance.now();
+}
+
+// Freeze both clocks and persist — the lock/minimize/unload path. Segments
+// only restart on a visible playing view (see resumeSegments).
+function freezeAll() {
+  foldTimerSegment();
+  foldActiveSegment();
+  if (game && currentGameId) saveCurrentGame();
+}
+
+function resumeSegments() {
+  if (!game || document.hidden) return;
+  startActiveSegment();
+  if (timerEnabled && isPlayingView() && stepIndex < totalSteps) startTimer(false);
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.round((ms || 0) / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 function updateTimerDisplay() {
   const el = document.getElementById('timer');
   if (!timerEnabled) return;
-  const mins = Math.max(0, Math.floor(timerSeconds / 60));
-  const secs = Math.max(0, timerSeconds % 60);
+  const ms = timerNowMs();
+  const totalSec = Math.ceil(ms / 1000);
+  timerSeconds = totalSec;
+  const mins = Math.max(0, Math.floor(totalSec / 60));
+  const secs = Math.max(0, totalSec % 60);
   el.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
-  el.classList.toggle('warning', timerSeconds <= 30 && timerSeconds > 0);
-  el.classList.toggle('expired', timerSeconds <= 0);
+  el.classList.toggle('warning', totalSec <= 30 && totalSec > 0);
+  el.classList.toggle('expired', ms <= 0);
 }
 
 // ── Prompt helper ──
@@ -1295,6 +1385,8 @@ function updateScoreLine() {
 
 function showSettings() {
   stopTimer();
+  foldActiveSegment();
+  if (game && currentGameId) saveCurrentGame();
   document.getElementById('playing').style.display = 'none';
   document.getElementById('setup').classList.remove('hidden');
   document.getElementById('startBtn').textContent = 'Resume';
@@ -1460,15 +1552,14 @@ function advanceMove() {
   updateScoreLine();
   if (document.getElementById('movesPanel').classList.contains('open')) updateMovesTable();
 
-  // Auto-save every 2 moves
-  if (stepIndex % 2 === 0 || stepIndex >= totalSteps) saveCurrentGame();
-
-  // Restart timer
+  // Restart timer for the next move, then persist EVERY advance (one
+  // localStorage write) so a lock/discard right after a move loses nothing.
   if (timerEnabled && stepIndex < totalSteps) {
-    startTimer();
+    startTimer(true);
   } else if (timerEnabled) {
     stopTimer();
   }
+  if (stepIndex < totalSteps) saveCurrentGame();
 
   // If that was the last step, auto-end after showing the answer briefly
   if (stepIndex >= totalSteps) {
@@ -1482,17 +1573,21 @@ function advanceMove() {
 // ── End Run ──
 function endRun() {
   stopTimer();
+  foldActiveSegment();
   saveCurrentGame();
   document.getElementById('playing').style.display = 'none';
   document.getElementById('endRun').style.display = 'flex';
+  const totalActive = activeNowMs();
+  document.getElementById('runTime').textContent =
+    totalActive > 0 ? `Time taken: ${formatDuration(totalActive)}` : '';
   document.getElementById('pgnOutput').value = exportPGN();
 }
 
 function exportPGN() {
-  return exportPGNWith(game, side, annotations, opponentAnnotations);
+  return exportPGNWith(game, side, annotations, opponentAnnotations, activeNowMs());
 }
 
-function exportPGNWith(g, s, anns, oppAnns) {
+function exportPGNWith(g, s, anns, oppAnns, activeMsTotal) {
   let out = '';
   const hdrOrder = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result', 'ECO', 'Opening'];
   for (const key of hdrOrder) {
@@ -1502,6 +1597,8 @@ function exportPGNWith(g, s, anns, oppAnns) {
     if (!hdrOrder.includes(key)) out += '[' + key + ' "' + g.headers[key] + '"]\n';
   }
   out += '\n';
+  // Top comment: total active analysis time (spec: pause-while-hidden timer).
+  if (activeMsTotal > 0) out += `{ Analysis time: ${formatDuration(activeMsTotal)} }\n`;
 
   for (let i = 0; i < g.moves.length; i++) {
     const mv = g.moves[i];
@@ -1534,6 +1631,10 @@ function copyPgn() {
 
 function newGame() {
   stopTimer();
+  foldActiveSegment();
+  activeMs = 0;
+  timerRemainingMs = 0;
+  localStorage.removeItem(ACTIVE_GAME_KEY);
   game = null;
   stepIndex = 0;
   annotations = [];
@@ -1564,6 +1665,7 @@ function saveAllGames(games) {
 function saveCurrentGame() {
   if (!game || !currentGameId) return;
   const games = loadAllGames();
+  const completed = stepIndex >= totalSteps;
   const save = {
     id: currentGameId,
     lastModified: new Date().toISOString(),
@@ -1571,11 +1673,13 @@ function saveCurrentGame() {
     headers: game.headers,
     side: side,
     timerMinutes: timerMinutes,
+    timerRemainingMs: Math.round(timerNowMs()),
+    activeMs: Math.round(activeNowMs()),
     stepIndex: stepIndex,
     totalSteps: totalSteps,
     annotations: JSON.parse(JSON.stringify(annotations)),
     opponentAnnotations: JSON.parse(JSON.stringify(opponentAnnotations)),
-    completed: stepIndex >= totalSteps
+    completed: completed
   };
   const idx = games.findIndex(g => g.id === currentGameId);
   if (idx >= 0) {
@@ -1586,6 +1690,9 @@ function saveCurrentGame() {
     games.unshift(save);
   }
   saveAllGames(games);
+  // Auto-restore flag: only an unfinished game resumes automatically on load.
+  if (completed) localStorage.removeItem(ACTIVE_GAME_KEY);
+  else localStorage.setItem(ACTIVE_GAME_KEY, String(currentGameId));
 }
 
 // ── History UI ──
@@ -1599,6 +1706,8 @@ function hideAllViews() {
 function showHistory(returnTo) {
   historyReturnTo = returnTo || 'setup';
   stopTimer();
+  foldActiveSegment();
+  if (game && currentGameId) saveCurrentGame();
   hideAllViews();
   renderHistory();
   document.getElementById('history').classList.add('visible');
@@ -1735,6 +1844,11 @@ function loadGame(id) {
   side = save.side;
   timerMinutes = save.timerMinutes;
   timerEnabled = timerMinutes > 0;
+  // Restore clocks (pre-fix saves lack them: full timer, zero active time).
+  timerRemainingMs = (typeof save.timerRemainingMs === 'number') ? save.timerRemainingMs : timerMinutes * 60000;
+  timerSegmentStart = null;
+  activeMs = (typeof save.activeMs === 'number') ? save.activeMs : 0;
+  activeSegmentStart = null;
   stepIndex = save.stepIndex;
   totalSteps = save.totalSteps;
   annotations = JSON.parse(JSON.stringify(save.annotations));
@@ -1751,8 +1865,11 @@ function loadGame(id) {
   hideAllViews();
 
   if (save.completed || stepIndex >= totalSteps) {
+    localStorage.removeItem(ACTIVE_GAME_KEY);
     document.getElementById('endRun').style.display = 'flex';
-    document.getElementById('pgnOutput').value = exportPGN();
+    document.getElementById('runTime').textContent =
+      activeMs > 0 ? `Time taken: ${formatDuration(activeMs)}` : '';
+    document.getElementById('pgnOutput').value = exportPGNWith(game, side, annotations, opponentAnnotations, activeMs);
     return;
   }
 
@@ -1766,10 +1883,11 @@ function loadGame(id) {
   const timerEl = document.getElementById('timer');
   if (timerEnabled) {
     timerEl.classList.remove('hidden');
-    startTimer();
+    startTimer(false);
   } else {
     timerEl.classList.add('hidden');
   }
+  startActiveSegment();
 
   applyMode();
 
@@ -1814,7 +1932,7 @@ function exportSelected() {
   for (const save of selected) {
     try {
       const parsed = parsePGN(save.rawPgn);
-      const text = exportPGNWith(parsed, save.side, save.annotations, save.opponentAnnotations);
+      const text = exportPGNWith(parsed, save.side, save.annotations, save.opponentAnnotations, save.activeMs || 0);
       pgn += text + '\n\n';
     } catch (e) { /* skip bad entries */ }
   }
@@ -1832,10 +1950,30 @@ function exportSelected() {
   URL.revokeObjectURL(url);
 }
 
+// ── Lock / minimize / unload: freeze + persist; return: resume segments ──
+// visibilitychange covers tab switch + screen lock on modern browsers;
+// pagehide is the reliable unload signal on iOS Safari; pageshow covers
+// back/forward-cache restores that skip visibilitychange.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) freezeAll();
+  else resumeSegments();
+});
+window.addEventListener('pagehide', freezeAll);
+window.addEventListener('pageshow', () => resumeSegments());
+
 // ── Init mode from localStorage ──
 (function() {
   document.getElementById('modeZen').classList.toggle('active', displayMode === 'zen');
   document.getElementById('modeMax').classList.toggle('active', displayMode === 'max');
+
+  // Auto-restore: a reload/discard mid-game lands back in the game at the
+  // saved step with the frozen timer, instead of the setup screen.
+  const activeId = localStorage.getItem(ACTIVE_GAME_KEY);
+  if (activeId) {
+    const save = loadAllGames().find(g => String(g.id) === activeId);
+    if (save && !save.completed && save.rawPgn) loadGame(save.id);
+    else localStorage.removeItem(ACTIVE_GAME_KEY);
+  }
 })();
 </script>
 </body>
