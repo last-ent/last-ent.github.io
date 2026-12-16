@@ -4768,7 +4768,10 @@ class Chess {
 // synced), a collection-listing annotations chip (review/export/clear without
 // replaying), and a per-game "hide marks in the move list" preference.
 // Rendered into #verLine by boot() so a deploy can be verified.
-const SOLCHESS_VERSION = 'v2.24';
+// v2.25 = GTM counter reads real move numbers: numerator = last revealed
+// move (or the first guess at start), denominator = total full moves in the
+// game (last ply's move number), not the guess-step count that starts at 7.
+const SOLCHESS_VERSION = 'v2.25';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -6770,8 +6773,26 @@ function renderPlay() {
     opp.textContent = prev && prev.after ? plyDisp(prev.after) : '';
     prompt.textContent = state.stepIndex < state.totalSteps ? promptText(state.stepIndex) : 'tap to finish';
   }
-  counter.textContent = state.stepIndex < state.totalSteps ? `Move ${state.stepIndex + 1} of ${state.totalSteps}` : 'Complete!';
+  counter.textContent = moveCounterText();
   renderMoves();
+}
+
+// GTM counter: real move numbers, not guess-step counts. Guessing starts at
+// START_MOVE (7), so the first guess shows "Move 7 of <total>"; after a reveal
+// it shows the last revealed answer's move number. The denominator is the
+// game's total full moves (last ply's move number), regardless of side or how
+// many plies are guessable.
+function moveCounterText() {
+  if (state.finished || state.stepIndex >= state.totalSteps) return 'Complete!';
+  const plies = (state.game && state.game.plies) || [];
+  const last = plies[plies.length - 1];
+  const totalMoves = last ? last.n : state.totalSteps;
+  const revealed = state.stepIndex > 0 ? state.steps[state.stepIndex - 1] : null;
+  const current = state.steps[state.stepIndex];
+  const moveNo = (revealed && revealed.answer && revealed.answer.n)
+    || (current && current.answer && current.answer.n)
+    || START_MOVE;
+  return `Move ${moveNo} of ${totalMoves}`;
 }
 
 function resultLabel(r) { return r && r !== '*' ? r : '(ongoing)'; }
