@@ -213,6 +213,7 @@
   .finish-actions { display: flex; flex-direction: column; gap: 6px; }
   .finish-actions .fp-main { display: flex; gap: 8px; }
   .finish-actions .fp-sub { display: flex; gap: 8px; }
+  #finishTime { font-size: 0.82rem; color: #9a9; text-align: center; min-height: 1em; }
   .chip {
     padding: 8px 14px; background: #2a2a2a; color: #aaa; border: 1px solid #444;
     border-radius: 8px; font-size: 0.9rem; cursor: pointer; min-height: 40px; flex: 1; text-align: center;
@@ -4363,6 +4364,7 @@ class Chess {
         <div class="ann-src" id="annSrc"></div>
       </div>
       <div id="dockFinish" hidden>
+        <div id="finishTime"></div>
         <div class="finish-actions">
           <div class="fp-main">
             <button class="chip primary" onclick="sharePgn()">Share PGN</button>
@@ -4771,7 +4773,13 @@ class Chess {
 // v2.25 = GTM counter reads real move numbers: numerator = last revealed
 // move (or the first guess at start), denominator = total full moves in the
 // game (last ply's move number), not the guess-step count that starts at 7.
-const SOLCHESS_VERSION = 'v2.25';
+// v2.26 = lock/minimize/reload resilience: the GTM clock freezes while the
+// page is hidden and resumes on return; timer state persists with progress and
+// a reload auto-restores the open game; finished games show total analysis
+// time on the finish dock and in export headers: top comment
+// `{ Analysis time: ... }` plus per-move `{ [%emt H:MM:SS] }` comments on the
+// guessed moves.
+const SOLCHESS_VERSION = 'v2.26';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4847,8 +4855,10 @@ const state = {
   steps: [],                  // {answer, after} ply refs
   annotatingOpponent: false,
   finished: false,
-  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar)
+  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar), active-time only
   moveTimer: { active: false, startElapsedMs: 0 }, // GTM per-move clock, in game-clock elapsed units (no own anchor — lockstep with the game clock)
+  hiddenPaused: false,        // clock auto-paused because the page is hidden (lock/minimize)
+  userPaused: false,          // clock paused by the user (▶/pause button)
   stepTimes: [],              // GTM step index → ms spent before that reveal
   lastMoveMs: null,           // duration of the immediately previous move
   stripOpen: false,
@@ -4948,6 +4958,8 @@ function startTimer(restart) {
     state.moveTimer.active = true;   // first guess of the fresh game
     state.stepTimes = [];
     state.lastMoveMs = null;
+    state.userPaused = false;
+    state.hiddenPaused = false;
   }
   // resume: the move clock needs no restart — it derives from the game clock,
   // and moveTimer.active/startElapsedMs survived the pause untouched
@@ -4965,8 +4977,14 @@ function pauseTimer() {
   renderTimers();
 }
 function toggleTimer() {
-  if (state.timer.running) pauseTimer();
-  else startTimer(false);
+  if (state.timer.running) {
+    state.userPaused = true;
+    pauseTimer();
+  } else {
+    state.userPaused = false;
+    startTimer(false);
+  }
+  if (state.game) persistProgressForCurrentGame();
 }
 // recordMoveTime: freeze the time spent on `stepIndex` (a difference of two
 // readings of the same game clock), expose it as "Last", and re-zero the move
@@ -4989,11 +5007,59 @@ function resetTimer() {       // zero + stop both clocks, discard per-move times
   state.moveTimer.active = !!state.game && !state.finished && state.stepIndex < state.totalSteps;
   state.stepTimes = [];
   state.lastMoveMs = null;
+  state.userPaused = true;
+  state.hiddenPaused = false;
   clearInterval(timerInterval);
   timerInterval = null;
   renderTimers();
-  if (state.game) renderMoves();
+  if (state.game) { renderMoves(); persistProgressForCurrentGame(); }
 }
+// ── Lock / minimize / reload resilience (GTM) ───────────────────────────────
+// The game clock counts ACTIVE analysis time: hiding the page (screen lock,
+// tab switch, minimize) freezes it and persists everything; returning resumes
+// from the same value. A reload/discard mid-game restores the open collection
+// game at its saved step with its clock instead of dropping back to the list.
+const LS_OPEN_SESSION = 'solchess.open';
+function saveOpenSession() {
+  if (!state.game || state.currentCollectionEncrypted) return;
+  const coll = state.currentCollectionName;
+  if (!coll || state.game.idx == null) return;
+  try {
+    localStorage.setItem(LS_OPEN_SESSION, JSON.stringify({ coll, idx: state.game.idx, side: state.side }));
+  } catch { /* private mode */ }
+}
+function clearOpenSession() {
+  try { localStorage.removeItem(LS_OPEN_SESSION); } catch { /* private mode */ }
+}
+function readOpenSession() {
+  try {
+    const rec = JSON.parse(localStorage.getItem(LS_OPEN_SESSION) || 'null');
+    if (!rec || typeof rec.coll !== 'string' || typeof rec.idx !== 'number') return null;
+    return { coll: rec.coll, idx: rec.idx, side: rec.side === 'black' ? 'black' : 'white' };
+  } catch { return null; }
+}
+function inPlayView() {
+  const v = document.getElementById('view-play');
+  return !!(v && !v.hidden);
+}
+function freezeForHidden() {
+  if (!state.game || !inPlayView()) return;
+  if (state.timer.running) { state.hiddenPaused = true; pauseTimer(); }
+  persistProgressForCurrentGame();
+  saveOpenSession();
+}
+function resumeFromHidden() {
+  if (!state.hiddenPaused) return;
+  state.hiddenPaused = false;
+  if (state.game && !state.finished && !document.hidden && inPlayView()) startTimer(false);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) freezeForHidden();
+  else resumeFromHidden();
+});
+window.addEventListener('pagehide', freezeForHidden);
+window.addEventListener('pageshow', () => resumeFromHidden());
+
 // Pure fns: `annTextFor` emits PGN NAG tokens (for export splicing);
 // `annDisplayFor` emits the display symbols/glyphs (for button + move list).
 function annTextFor(a) {
@@ -5167,18 +5233,28 @@ function progressPersist() {
   try { localStorage.setItem(LS_PROGRESS, JSON.stringify(sync.progressDoc)); } catch { /* private mode */ }
 }
 function progressFor(key) { return (key && progressLocal().games[key]) || null; }
-// Record (or clear, at move 0) the open game's position. Collection games only.
+// Record (or clear, at move 0 before any time elapsed) the open game's
+// position. Collection games only. Also carries the timer state (elapsed,
+// per-move phase, step times, pause state) so a reload/lock resumes the
+// clock where it stopped; old records without those fields default to zero.
 function persistProgressForCurrentGame() {
   const key = currentGamePlayedKey();
   if (!key) return;
   const doc = progressLocal();
   const games = { ...(doc.games || {}) };
-  if (state.stepIndex > 0 || state.finished) {
+  const elapsedMs = Math.round(gameElapsed());
+  if (state.stepIndex > 0 || state.finished || elapsedMs > 0) {
     games[key] = {
       step: state.stepIndex,
       total: state.totalSteps,
       side: state.side,
       finished: !!state.finished,
+      elapsedMs: elapsedMs,
+      moveStartElapsedMs: Math.max(0, Math.round(Number(state.moveTimer.startElapsedMs) || 0)),
+      moveActive: !!state.moveTimer.active,
+      paused: !!state.userPaused,
+      stepTimes: (state.stepTimes || []).map((v) => (typeof v === 'number' ? Math.round(v) : null)),
+      lastMoveMs: typeof state.lastMoveMs === 'number' ? Math.round(state.lastMoveMs) : null,
       at: new Date().toISOString(),
     };
   } else {
@@ -6296,8 +6372,10 @@ function toggleOrder() {
 
 function backToGames() {
   SF.pause();
+  state.hiddenPaused = false;
   pauseTimer();
   persistProgressForCurrentGame();   // spec 028: leaving keeps the resume point
+  clearOpenSession();                // explicit exit: no auto-restore on the next load
   refreshAnnChips();                 // the row's chip may have just become available
   show('view-games');
 }
@@ -6404,7 +6482,13 @@ function annPgn() {
   // parsePgn() returns the plies/positions but not the raw text; the splicer
   // needs both (raw to slice, positions for the offsets).
   const parsed = parsePgn(g.raw);
-  return annotatedPgnFor({ ...parsed, raw: g.raw }, annotationsForKey(state.annKey));
+  const prog = progressFor(state.annKey);
+  const finished = !!(prog && prog.finished);
+  const ms = finished ? Math.max(0, Number(prog.elapsedMs) || 0) : 0;
+  const moveTimes = finished && prog.side
+    ? moveTimesByPlyFor(parsed.plies, prog.side, prog.stepTimes)
+    : null;
+  return annotatedPgnFor({ ...parsed, raw: g.raw }, annotationsForKey(state.annKey), ms, moveTimes);
 }
 
 async function annCopy() {
@@ -6702,12 +6786,25 @@ function startGame(g, side, keepAnns = false) {
   const resumeProg = keepAnns
     ? null
     : progressFor(playedKeyOf(state.currentCollectionName, g.idx));
-  if (resumeProg && resumeProg.total === steps.length && resumeProg.side === side) {
+  const resuming = !!(resumeProg && resumeProg.total === steps.length && resumeProg.side === side);
+  if (resuming) {
     state.stepIndex = Math.max(0, Math.min(Number(resumeProg.step) || 0, steps.length));
     state.finished = !!resumeProg.finished && state.stepIndex >= steps.length;
   }
-  state.stepTimes = [];
-  state.lastMoveMs = null;
+  // Restore the clocks with the position (legacy records default to zero).
+  state.timer.elapsedMs = resuming ? Math.max(0, Number(resumeProg.elapsedMs) || 0) : 0;
+  state.timer.anchor = 0;
+  state.timer.running = false;
+  state.moveTimer.startElapsedMs = resuming ? Math.max(0, Number(resumeProg.moveStartElapsedMs) || 0) : 0;
+  state.moveTimer.active = resuming
+    ? (typeof resumeProg.moveActive === 'boolean' ? resumeProg.moveActive : !state.finished)
+    : false;
+  state.hiddenPaused = false;
+  state.userPaused = resuming && resumeProg.paused === true;
+  state.stepTimes = resuming && Array.isArray(resumeProg.stepTimes)
+    ? resumeProg.stepTimes.map((v) => (typeof v === 'number' ? v : null))
+    : [];
+  state.lastMoveMs = resuming && typeof resumeProg.lastMoveMs === 'number' ? resumeProg.lastMoveMs : null;
   state.stripOpen = false;
   state.annotatingOpponent = false;
   el('sideLabel').textContent = 'Side: ' + (side === 'white' ? 'White' : 'Black');
@@ -6731,16 +6828,23 @@ function startGame(g, side, keepAnns = false) {
   }
   renderPlay();
   syncDock();
+  saveOpenSession();
   if (state.finished) {          // spec 028: a finished game opens on its finish dock
-    state.timer.elapsedMs = 0;
     state.timer.running = false;
     state.timer.anchor = 0;
     state.moveTimer.active = false;
     clearInterval(timerInterval);
     timerInterval = null;
     renderTimers();
+  } else if (resuming && state.userPaused) {
+    // paused by the user before the lock/reload: stay stopped at the saved time
+    state.timer.running = false;
+    state.moveTimer.active = !!resumeProg.moveActive;
+    clearInterval(timerInterval);
+    timerInterval = null;
+    renderTimers();
   } else {
-    startTimer(true);   // GTM clock starts when the game + side are chosen
+    startTimer(!resuming);   // fresh game resets; a resumed game continues its saved clock
   }
 }
 
@@ -6829,7 +6933,15 @@ function replayDemo() {
 // ── Annotation dock ──
 function syncDock() {
   const fin = el('dockFinish'), ann = el('dockAnnotate');
-  if (state.finished) { fin.hidden = false; ann.hidden = true; return; }
+  if (state.finished) {
+    fin.hidden = false; ann.hidden = true;
+    const ft = el('finishTime');
+    if (ft) {
+      const ms = gameElapsed();
+      ft.textContent = ms > 0 ? `Analysis time: ${fmtTimer(ms)}` : '';
+    }
+    return;
+  }
   fin.hidden = true; ann.hidden = false;
 
   const a = curAnn();
@@ -6954,19 +7066,63 @@ function annSpliceText(a) {
   if (qual) return qual + (nag ? ' ' + nag : '');
   return nag ? ' ' + nag : '';
 }
-function annotatedPgnFor(game, userAnns) {
+// Top comment: once a game is finished, the exported PGN opens its movetext
+// with the total active analysis time — `{ Analysis time: 12:34 }` — right
+// after the header block, before the first move.
+function addAnalysisTimeComment(pgn, ms) {
+  if (!pgn || !(ms > 0)) return pgn;
+  const note = `{ Analysis time: ${fmtTimer(ms)} }`;
+  const head = /^(?:[ \t]*\[[^\n]*\][ \t]*\r?\n?)+/.exec(pgn);
+  if (head) {
+    const rest = pgn.slice(head[0].length).replace(/^\s+/, '');
+    return head[0].replace(/\s*$/, '') + '\n\n' + note + '\n' + rest;
+  }
+  return note + '\n' + pgn.replace(/^\s+/, '');
+}
+// Standard PGN clock format for the per-move `[%emt]` (elapsed move time)
+// tag: H:MM:SS, e.g. 0:00:07.
+function fmtPgnTime(ms) {
+  const total = Math.max(0, Math.round((ms || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+// Map answer-ply index → time spent on that guessed move (ms), rebuilt from
+// the stored per-step times with the same step model (works for both the open
+// game and a finished collection game reviewed from the listing).
+function moveTimesByPlyFor(plies, side, stepTimes) {
+  const out = {};
+  if (!Array.isArray(plies) || !Array.isArray(stepTimes)) return out;
+  const { steps } = buildSteps(buildPairs(plies), side);
+  steps.forEach((s, i) => {
+    const t = stepTimes[i];
+    if (s.answer && typeof t === 'number' && t >= 0) out[s.answer.pi] = t;
+  });
+  return out;
+}
+function annotatedPgnFor(game, userAnns, analysisMs, moveTimes) {
   const { raw, positions } = game;
   let out = raw;
   for (let i = positions.length - 1; i >= 0; i--) {
     const p = positions[i];
-    const txt = annSpliceText(userAnns[i]);
+    let txt = annSpliceText(userAnns[i]);
+    // Per-move elapsed time as a standard PGN comment tag right after the
+    // move (`[%emt H:MM:SS]`), alongside any quality/eval NAGs.
+    if (moveTimes && typeof moveTimes[i] === 'number' && moveTimes[i] >= 0) {
+      txt += ` { [%emt ${fmtPgnTime(moveTimes[i])}] }`;
+    }
     if (!txt) continue;
     out = out.slice(0, p.end) + txt + out.slice(p.end);
   }
-  return out;
+  return addAnalysisTimeComment(out, analysisMs);
 }
 function annotatedPgn() {
-  return annotatedPgnFor(state.game, state.userAnns);
+  // Active analysis time + per-move times — only for a finished game (the
+  // finish-dock exports).
+  const finished = !!state.finished;
+  const moveTimes = finished ? moveTimesByPlyFor(state.game.plies, state.side, state.stepTimes) : null;
+  return annotatedPgnFor(state.game, state.userAnns, finished ? gameElapsed() : 0, moveTimes);
 }
 function toast(msg) {
   const counter = el('moveCounter');
@@ -8933,6 +9089,24 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); bFlip(); }
 });
 
+// Boot-time restore: a reload/discard mid-game (screen lock, tab kill) lands
+// back in the open collection game at its saved step with its saved clock.
+async function restoreOpenSession() {
+  const rec = readOpenSession();
+  if (!rec) return false;
+  try {
+    await openCollection(rec.coll, false);
+    const g = (state.games || []).find((x) => x.idx === rec.idx);
+    if (!g) { clearOpenSession(); show('view-collections'); return false; }
+    startGame(g, rec.side);
+    return true;
+  } catch (e) {
+    clearOpenSession();
+    show('view-collections');
+    return false;
+  }
+}
+
 async function boot() {
   'use strict';
   // ?dir= overrides the collections folder (relative to this file).
@@ -8964,7 +9138,11 @@ async function boot() {
   // OAuth return (?code=… from "Login with Lichess"): finish the PKCE
   // exchange, then resume an interrupted export (restores collection +
   // selection). handleOAuthReturn strips the params from the address bar.
-  if (await handleOAuthReturn() && state.lichess.token) await resumePendingExport();
+  if (await handleOAuthReturn() && state.lichess.token) {
+    await resumePendingExport();
+  } else {
+    await restoreOpenSession();   // lock/reload discard: return to the open game
+  }
 }
 
 if (typeof window !== 'undefined') boot();
