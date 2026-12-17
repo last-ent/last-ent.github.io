@@ -120,6 +120,17 @@
     font-family: inherit;
   }
   .mini-toggle:hover { background: #383838; }
+  /* v2.27: landing-view accordions (tools / collections) */
+  .acc-toggle {
+    width: 100%; padding: 9px 12px; min-height: 40px;
+    background: #242424; color: #999; border: 1px solid #3a3a3a; border-radius: 10px;
+    font-family: inherit; font-size: 0.82rem; cursor: pointer; text-align: center;
+    touch-action: manipulation; transition: background 0.12s;
+  }
+  .acc-toggle:hover { background: #2e2e2e; color: #bbb; }
+  .acc-toggle:active { background: #383838; }
+  #view-collections > .acc-toggle, #view-collections > .acc-panel { margin-top: 8px; }
+  .acc-panel[hidden] { display: none !important; }
   .games-tools {
     position: sticky; top: 0; z-index: 5; background: #1b1b1b;
     padding: 2px 0 8px; flex: 0 0 auto;
@@ -4249,30 +4260,33 @@ class Chess {
   <section class="view" id="view-collections">
     <h1>Solitaire Chess</h1>
     <div id="sessionBar"></div>
-    <a class="card grader-link" href="/curator/">
-      <div class="c-title">Lichess Curator</div>
-      <div class="c-meta">Harvest tagged positions into per-type Lichess collections</div>
-    </a>
     <a class="card grader-link" href="/collator/">
       <div class="c-title">Lichess Collator</div>
       <div class="c-meta">Merge handwritten notes into a Lichess PGN via Gemini OCR</div>
     </a>
-    <a class="card grader-link" href="/collator/chesspression/">
-      <div class="c-title">Chesspression</div>
-      <div class="c-meta">The annotation s-expression language behind the collator &mdash; grammar, symbols &amp; live playground</div>
-    </a>
-    <a class="card grader-link" href="/curator-tags/">
-      <div class="c-title">Lichess Curator Tags</div>
-      <div class="c-meta">Browser userscript &mdash; v / r / ] / m keybindings to tag moves in Lichess analysis</div>
-    </a>
-    <a class="card grader-link" href="/grader/">
-      <div class="c-title">Lichess PGN Study Grader</div>
-      <div class="c-meta">Stockfish post-mortem grader for annotated Lichess studies</div>
-    </a>
-    <a class="card grader-link" href="/endgame/">
-      <div class="c-title">Endgame Exporter</div>
-      <div class="c-meta">Cut liquidation &amp; king-activity slices from a game collection into a new study</div>
-    </a>
+    <button class="acc-toggle" id="toolsToggle" type="button" onclick="toggleTools()" aria-expanded="false">More tools &#9662;</button>
+    <div class="card-list acc-panel" id="moreTools" hidden>
+      <a class="card grader-link" href="/curator/">
+        <div class="c-title">Lichess Curator</div>
+        <div class="c-meta">Harvest tagged positions into per-type Lichess collections</div>
+      </a>
+      <a class="card grader-link" href="/collator/chesspression/">
+        <div class="c-title">Chesspression</div>
+        <div class="c-meta">The annotation s-expression language behind the collator &mdash; grammar, symbols &amp; live playground</div>
+      </a>
+      <a class="card grader-link" href="/curator-tags/">
+        <div class="c-title">Lichess Curator Tags</div>
+        <div class="c-meta">Browser userscript &mdash; v / r / ] / m keybindings to tag moves in Lichess analysis</div>
+      </a>
+      <a class="card grader-link" href="/grader/">
+        <div class="c-title">Lichess PGN Study Grader</div>
+        <div class="c-meta">Stockfish post-mortem grader for annotated Lichess studies</div>
+      </a>
+      <a class="card grader-link" href="/endgame/">
+        <div class="c-title">Endgame Exporter</div>
+        <div class="c-meta">Cut liquidation &amp; king-activity slices from a game collection into a new study</div>
+      </a>
+    </div>
     <hr class="coll-divider">
     <div class="sub" id="collSub">collections/ &middot; one .pgn or &#128274; .pgn.enc file = one collection</div>
     <div class="card-list" id="collList"></div>
@@ -4782,7 +4796,11 @@ class Chess {
 // time on the finish dock and in export headers: top comment
 // `{ Analysis time: ... }` plus per-move `{ [%emt H:MM:SS] }` comments on the
 // guessed moves.
-const SOLCHESS_VERSION = 'v2.26';
+// v2.27 = timer runs on wall-clock time (screen lock/minimize no longer pauses
+// it — only the explicit pause button or Back-to-games stops it); landing view
+// accordions: only Lichess Collator is shown (sibling tools collapsed) and only
+// the preferred collection is shown (the rest collapsed).
+const SOLCHESS_VERSION = 'v2.27';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14' },
@@ -4858,9 +4876,8 @@ const state = {
   steps: [],                  // {answer, after} ply refs
   annotatingOpponent: false,
   finished: false,
-  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar), active-time only
+  timer: { running: false, elapsedMs: 0, anchor: 0 },  // GTM game stopwatch (play back-bar), wall-clock time (lock/minimize keeps it running)
   moveTimer: { active: false, startElapsedMs: 0 }, // GTM per-move clock, in game-clock elapsed units (no own anchor — lockstep with the game clock)
-  hiddenPaused: false,        // clock auto-paused because the page is hidden (lock/minimize)
   userPaused: false,          // clock paused by the user (▶/pause button)
   stepTimes: [],              // GTM step index → ms spent before that reveal
   lastMoveMs: null,           // duration of the immediately previous move
@@ -4962,7 +4979,6 @@ function startTimer(restart) {
     state.stepTimes = [];
     state.lastMoveMs = null;
     state.userPaused = false;
-    state.hiddenPaused = false;
   }
   // resume: the move clock needs no restart — it derives from the game clock,
   // and moveTimer.active/startElapsedMs survived the pause untouched
@@ -5011,17 +5027,17 @@ function resetTimer() {       // zero + stop both clocks, discard per-move times
   state.stepTimes = [];
   state.lastMoveMs = null;
   state.userPaused = true;
-  state.hiddenPaused = false;
   clearInterval(timerInterval);
   timerInterval = null;
   renderTimers();
   if (state.game) { renderMoves(); persistProgressForCurrentGame(); }
 }
 // ── Lock / minimize / reload resilience (GTM) ───────────────────────────────
-// The game clock counts ACTIVE analysis time: hiding the page (screen lock,
-// tab switch, minimize) freezes it and persists everything; returning resumes
-// from the same value. A reload/discard mid-game restores the open collection
-// game at its saved step with its clock instead of dropping back to the list.
+// v2.27: the game clock counts WALL-CLOCK time — hiding the page (screen lock,
+// tab switch, minimize) no longer pauses it; only the explicit pause button /
+// Back-to-games stops it. Hiding still persists everything, and a reload or
+// tab-kill mid-game restores the open collection game at its saved step + clock
+// instead of dropping back to the list.
 const LS_OPEN_SESSION = 'solchess.open';
 function saveOpenSession() {
   if (!state.game || state.currentCollectionEncrypted) return;
@@ -5045,23 +5061,18 @@ function inPlayView() {
   const v = document.getElementById('view-play');
   return !!(v && !v.hidden);
 }
-function freezeForHidden() {
+function persistForHidden() {
   if (!state.game || !inPlayView()) return;
-  if (state.timer.running) { state.hiddenPaused = true; pauseTimer(); }
+  // v2.27: do NOT pause — the wall-clock stopwatch keeps counting while hidden
+  // (lock / minimize / tab switch). Persist so a reload/tab-kill can restore it.
   persistProgressForCurrentGame();
   saveOpenSession();
 }
-function resumeFromHidden() {
-  if (!state.hiddenPaused) return;
-  state.hiddenPaused = false;
-  if (state.game && !state.finished && !document.hidden && inPlayView()) startTimer(false);
-}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) freezeForHidden();
-  else resumeFromHidden();
+  if (document.hidden) persistForHidden();
+  else if (state.game) renderTimers();   // instant repaint on return (interval may have been throttled)
 });
-window.addEventListener('pagehide', freezeForHidden);
-window.addEventListener('pageshow', () => resumeFromHidden());
+window.addEventListener('pagehide', persistForHidden);
 
 // Pure fns: `annTextFor` emits PGN NAG tokens (for export splicing);
 // `annDisplayFor` emits the display symbols/glyphs (for button + move list).
@@ -6088,6 +6099,40 @@ async function loadCollections() {
   renderCollections();
 }
 
+function collCardEl(c) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
+  card.innerHTML = `<div class="c-title"></div><div class="c-meta">${meta}</div>`;
+  card.querySelector('.c-title').textContent = (c.encrypted ? '\ud83d\udd12 ' : '') + c.title;
+  card.onclick = () => openCollection(c.id, !!c.encrypted);
+  return card;
+}
+// v2.27: landing-view accordions. Sync a toggle button's label + chevron.
+function syncAccToggle(btn, panel) {
+  const open = !panel.hidden;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  let label;
+  if (panel.id === 'moreColls') {
+    const n = panel.children.length;
+    label = (open ? 'Hide ' : 'Show ') + n + ' more collection' + (n === 1 ? '' : 's');
+  } else {
+    label = open ? 'Hide extra tools' : 'More tools';
+  }
+  btn.textContent = label + (open ? ' \u25B4' : ' \u25BE');
+}
+function toggleTools() {
+  const btn = el('toolsToggle'), panel = el('moreTools');
+  if (!btn || !panel) return;
+  panel.hidden = !panel.hidden;
+  syncAccToggle(btn, panel);
+}
+function toggleColls() {
+  const btn = el('collToggle'), panel = el('moreColls');
+  if (!btn || !panel) return;
+  panel.hidden = !panel.hidden;
+  syncAccToggle(btn, panel);
+}
 function renderCollections() {
   const list = el('collList');
   list.replaceChildren();
@@ -6098,15 +6143,26 @@ function renderCollections() {
   }
   el('collEmpty').hidden = true;
   el('collError').hidden = true;
-  for (const c of names) {
-    const card = document.createElement('div');
-    card.className = 'card';
-    const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
-    card.innerHTML = `<div class="c-title"></div><div class="c-meta">${meta}</div>`;
-    card.querySelector('.c-title').textContent = (c.encrypted ? '\ud83d\udd12 ' : '') + c.title;
-    card.onclick = () => openCollection(c.id, !!c.encrypted);
-    list.appendChild(card);
-  }
+  // v2.27: the preferred collection (pinned first by loadCollections; or the
+  // first listed when it is absent) stays visible — the rest collapse behind
+  // the collection accordion toggle.
+  list.appendChild(collCardEl(names[0]));
+  const rest = names.slice(1);
+  if (!rest.length) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'acc-toggle';
+  btn.id = 'collToggle';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.onclick = toggleColls;
+  const panel = document.createElement('div');
+  panel.className = 'card-list acc-panel';
+  panel.id = 'moreColls';
+  panel.hidden = true;
+  for (const c of rest) panel.appendChild(collCardEl(c));
+  syncAccToggle(btn, panel);
+  list.appendChild(btn);
+  list.appendChild(panel);
 }
 
 async function openCollection(id, encrypted) {
@@ -6375,7 +6431,6 @@ function toggleOrder() {
 
 function backToGames() {
   SF.pause();
-  state.hiddenPaused = false;
   pauseTimer();
   persistProgressForCurrentGame();   // spec 028: leaving keeps the resume point
   clearOpenSession();                // explicit exit: no auto-restore on the next load
@@ -6802,7 +6857,6 @@ function startGame(g, side, keepAnns = false) {
   state.moveTimer.active = resuming
     ? (typeof resumeProg.moveActive === 'boolean' ? resumeProg.moveActive : !state.finished)
     : false;
-  state.hiddenPaused = false;
   state.userPaused = resuming && resumeProg.paused === true;
   state.stepTimes = resuming && Array.isArray(resumeProg.stepTimes)
     ? resumeProg.stepTimes.map((v) => (typeof v === 'number' ? v : null))
