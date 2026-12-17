@@ -4800,16 +4800,23 @@ class Chess {
 // it — only the explicit pause button or Back-to-games stops it); landing view
 // accordions: only Lichess Collator is shown (sibling tools collapsed) and only
 // the preferred collection is shown (the rest collapsed).
-const SOLCHESS_VERSION = 'v2.27';
+// v2.28 = eval picker/display uses lila's exact slight-edge glyphs ⩲/⩱ instead
+// of ASCII +=/=+ (cosmetic only: stored keys, NAG codes and exports unchanged).
+const SOLCHESS_VERSION = 'v2.28';
 const EVALS = [
   { sym: '=',   nag: '$10' },
-  { sym: '+=',  nag: '$14' },
-  { sym: '=+',  nag: '$15' },
+  { sym: '+=',  nag: '$14', glyph: '\u2a72' },  // ⩲ White slightly better
+  { sym: '=+',  nag: '$15', glyph: '\u2a71' },  // ⩱ Black slightly better
   { sym: '\u00b1', nag: '$16' },
   { sym: '\u2213', nag: '$17' },
   { sym: '+-',  nag: '$18' },
   { sym: '-+',  nag: '$19' },
 ];
+// v2.28: display glyph per stored eval key (stored/exported key stays `sym`,
+// so previously saved annotations + NAG/Firebase sync remain compatible).
+const EVAL_GLYPH = {};
+for (const e of EVALS) if (e.glyph) EVAL_GLYPH[e.sym] = e.glyph;
+const evalGlyph = (sym) => EVAL_GLYPH[sym] || sym;
 const QUALS = ['!', '!!', '?', '??', '!?', '?!'];
 const NAG_FROM_SYM = {};
 for (const e of EVALS) NAG_FROM_SYM[e.sym] = e.nag;
@@ -5087,7 +5094,7 @@ function annDisplayFor(a) {
   if (!a) return '';
   const parts = [];
   if (a.qual) parts.push(a.qual);
-  if (a.eval) parts.push(a.eval);
+  if (a.eval) parts.push(evalGlyph(a.eval));
   return parts.filter(Boolean).join(' ');
 }
 function fmtAnn(plyIdx) {
@@ -6524,7 +6531,7 @@ function renderAnnList(g, anns) {
     if (a.eval) {
       const ev = document.createElement('span');
       ev.className = 'an-ev';
-      ev.textContent = a.eval;
+      ev.textContent = evalGlyph(a.eval);
       row.appendChild(ev);
     }
     box.appendChild(row);
@@ -6769,7 +6776,7 @@ function plyDisp(p) {
   if (!p) return '';
   let s = `${p.n}${p.turn === 'w' ? '. ' : '... '}${p.san}`;
   if (p.srcQual) s += ' ' + p.srcQual;
-  if (p.srcEval) s += (p.srcQual ? ' ' : '') + p.srcEval;
+  if (p.srcEval) s += (p.srcQual ? ' ' : '') + evalGlyph(p.srcEval);
   if (p.srcUnknown) s += (p.srcQual || p.srcEval ? ' ' : '') + p.srcUnknown;
   const u = state.userAnns[p.pi];
   if (u) s += annDisplayFor(u) ? ' ' + annDisplayFor(u) : '';
@@ -7061,7 +7068,7 @@ function cellHtml(p) {
   const esc = (s) => String(s).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
   const u = state.userAnns[p.pi];
   const src = (p.srcQual || p.srcEval || p.srcUnknown)
-    ? `<span class="src">${(p.srcQual ? ' ' + esc(p.srcQual) : '') + (p.srcEval ? ' ' + esc(p.srcEval) : '') + (p.srcUnknown ? ' ' + esc(p.srcUnknown) : '')}</span>`
+    ? `<span class="src">${(p.srcQual ? ' ' + esc(p.srcQual) : '') + (p.srcEval ? ' ' + esc(evalGlyph(p.srcEval)) : '') + (p.srcUnknown ? ' ' + esc(p.srcUnknown) : '')}</span>`
     : '';
   // spec 028: "hide" is a viewing preference — the marks are still stored and
   // still exported; they just do not paint here.
@@ -7661,7 +7668,7 @@ function gameEndLabel(node, result) {
 // Move-line label: the current move with any attached glyphs/eval.
 function moveLineLabel(node) {
   let s = `${node.n}${node.turn === 'w' ? '.' : '...'} ${node.san}`;
-  const bits = [node.srcQual, node.srcEval, node.srcUnknown].filter(Boolean);
+  const bits = [node.srcQual, evalGlyph(node.srcEval), node.srcUnknown].filter(Boolean);
   if (bits.length) s += ' ' + bits.join(' ');
   return s;
 }
@@ -7746,7 +7753,7 @@ function buildModalControls() {
   const evRow = el('mEvalRow'), qlRow = el('mQualRow');
   for (const e of EVALS) {
     const b = document.createElement('button');
-    b.className = 'tbtn ev'; b.dataset.eval = e.sym; b.textContent = e.sym;
+    b.className = 'tbtn ev'; b.dataset.eval = e.sym; b.textContent = evalGlyph(e.sym);
     b.onclick = () => pickModalEval(e.sym);
     evRow.appendChild(b);
   }
@@ -7810,7 +7817,7 @@ function renderBrowseMoves() {
     c.className = 'bm-cell' + (node === cur ? ' cur' : '');
     let html = escH(node.san);
     if (node.srcQual) html += `<span class="bm-g q-${QUAL_CLASS[node.srcQual] || 'eval'}">${escH(node.srcQual)}</span>`;
-    if (node.srcEval) html += `<span class="bm-g q-eval">${escH(node.srcEval)}</span>`;
+    if (node.srcEval) html += `<span class="bm-g q-eval">${escH(evalGlyph(node.srcEval))}</span>`;
     if (node.srcUnknown) html += `<span class="bm-g q-eval">${escH(node.srcUnknown)}</span>`;
     if (node.comment) html += `<span class="bm-cmk">&nbsp;\u2026</span>`;
     c.innerHTML = html;
@@ -9106,7 +9113,7 @@ function buildControls() {
   const evRow = el('evalRow'), qlRow = el('glyphRow');
   for (const e of EVALS) {
     const b = document.createElement('button');
-    b.className = 'tbtn ev'; b.dataset.eval = e.sym; b.textContent = e.sym;
+    b.className = 'tbtn ev'; b.dataset.eval = e.sym; b.textContent = evalGlyph(e.sym);
     b.onclick = () => pickEval(e.sym);
     evRow.appendChild(b);
   }
