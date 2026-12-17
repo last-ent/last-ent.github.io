@@ -6010,7 +6010,7 @@ function listFromListing(html) {
     out.push({ id, title: id, encrypted: isEnc });
   }
   // preferred order: pinned first; anything unlisted keeps listing order
-  const PREFERRED = ['Lasker vs Tarrasch 1908'];
+  const PREFERRED = ['St. Petersburg 1914: 10 Clashes'];
   out.sort((a, b) => {
     const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
     if (pa >= 0 && pb >= 0) return pa - pb;
@@ -6059,7 +6059,7 @@ async function loadCollections() {
         names = plain.map((n) => ({ id: String(n), title: String(n) }))
           .concat(encs.map(String).map((id) => ({ id, title: id, encrypted: true })));
         // pinned first; keep manifest order for the rest
-        const PREFERRED = ['Lasker vs Tarrasch 1908'];
+        const PREFERRED = ['St. Petersburg 1914: 10 Clashes'];
         names.sort((a, b) => {
           const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
           if (pa >= 0 && pb >= 0) return pa - pb;
