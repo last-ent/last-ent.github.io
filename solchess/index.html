@@ -281,7 +281,10 @@
      group with a comfortable gap instead of glued-to-edge buttons. */
   .bnav { display: flex; gap: 6px; margin-top: 10px; flex: 0 0 auto; justify-content: space-between; }
   @media (min-width: 641px) {
-    .bnav { justify-content: center; gap: 12px; max-width: 460px; margin-left: auto; margin-right: auto; }
+    /* tablets/desktops: match the phone spacing (~32px) so Next and Last
+       are not adjacent fat-finger targets — the old 12px gap was too tight
+       on touch tablets. */
+    .bnav { justify-content: center; gap: 32px; max-width: 460px; margin-left: auto; margin-right: auto; }
   }
   .nbtn {
     flex: 0 0 auto; width: 44px; min-height: 44px; background: #2a2a2a; color: #ccc; border: 1px solid #444;
