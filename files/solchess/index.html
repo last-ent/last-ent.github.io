@@ -90,6 +90,16 @@
   }
   .g-row:hover { background: #2e2e2e; }
   .g-row.loading { opacity: 0.55; }
+  /* v2.34: next available game pinned first + subtle "Next up" badge + divider */
+  .g-row.next { border-color: #7a4a34; box-shadow: inset 0 0 0 1px rgba(192, 85, 48, 0.25); }
+  .g-row.next .g-title { color: #f0d9c8; }
+  .g-row .g-next {
+    flex: 0 0 auto; border: 1px solid #8a4a30; background: #3a2218; color: #f0b090;
+    font-size: 0.7rem; line-height: 1; padding: 5px 8px; border-radius: 999px;
+    font-weight: 600; white-space: nowrap; letter-spacing: 0.02em;
+  }
+  .next-divider { border: 0; border-top: 1px dashed #3a3a3a; margin: 12px 0 10px; }
+  .next-divider[hidden] { display: none; }
   .g-row .g-title { color: #ccc; font-size: 0.94rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .g-row .g-meta { color: #666; font-size: 0.78rem; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .g-row.broken { border-color: #7a3333; }
@@ -249,7 +259,6 @@
 
   .finish-actions { display: flex; flex-direction: column; gap: 6px; }
   .finish-actions .fp-main { display: flex; gap: 8px; }
-  .finish-actions .fp-sub { display: flex; gap: 8px; }
   #finishTime { font-size: 0.82rem; color: #9a9; text-align: center; min-height: 1em; }
   .chip {
     padding: 8px 14px; background: #2a2a2a; color: #aaa; border: 1px solid #444;
@@ -259,7 +268,6 @@
   .chip:hover { background: #383838; }
   .chip.primary { background: #3a4d3a; color: #c9e6c9; border-color: #507150; font-weight: 600; }
   .chip.ghost { background: transparent; color: #9a9; border-color: #3a5a3a; }
-  .finish-actions .fp-sub .chip { flex: 1; font-size: 0.82rem; min-height: 34px; padding: 6px 12px; }
 
   /* ── move list strip ── */
   .moves-strip {
@@ -4424,13 +4432,8 @@ class Chess {
         <div id="finishTime"></div>
         <div class="finish-actions">
           <div class="fp-main">
-            <button class="chip primary" onclick="sharePgn()">Share PGN</button>
-            <button class="chip ghost" onclick="replayDemo()">Replay</button>
-          </div>
-          <div class="fp-sub">
-            <button class="chip" onclick="copyPgn()">Copy</button>
-            <button class="chip" onclick="downloadPgn()">Download</button>
-            <button class="chip" onclick="shareToLichess()" title="Export to Lichess" aria-label="Export to Lichess">Lichess</button>
+            <button class="chip primary" onclick="copyPgn()">Copy</button>
+            <button class="chip" onclick="openImporter()" title="Open the Lichess Importer tool" aria-label="Open the Lichess Importer tool">Lichess importer</button>
           </div>
         </div>
       </div>
@@ -4885,7 +4888,7 @@ class Chess {
 // cards gain a played-progress bar + report (played / total, in-progress).
 // v2.33 = collection cards: prominent progress bar + right-aligned percentage
 // with a played-count detail line (no in-progress count).
-const SOLCHESS_VERSION = 'v2.33';
+const SOLCHESS_VERSION = 'v2.34';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -4960,6 +4963,7 @@ const state = {
   query: '',
   rows: [],                   // buildGamesList row cache for live filtering
   headers: [],                // group-header cache ({el, key})
+  nextDivider: null,          // v2.34: divider under the pinned "Next up" game
   singleEvent: '',            // single-tournament label for the games-view meta
   pendingGame: null,          // {title, raw} awaiting side pick
   pendingEnc: null,           // encrypted collection id awaiting password unlock
@@ -5895,6 +5899,7 @@ function applyPlayedMarks() {
     const chk = row.querySelector('.g-check');
     if (chk) chk.hidden = !on;
   }
+  refreshNextPin();
 }
 
 function syncInit() {
@@ -6536,6 +6541,14 @@ function renderGames(games) {
 
 // Rows built ONCE per collection/open-toggle (order mode); search then filters
 // live over the cached rows so typing stays instant even for 2231 games.
+// v2.34: the first unplayed game in the current order is pinned to the top
+// with a "Next up" badge, followed by a divider and the rest in normal order.
+function nextAvailableIdx(orderedGames, collectionName) {
+  for (let i = 0; i < orderedGames.length; i++) {
+    if (!isPlayedKey(playedKeyOf(collectionName, orderedGames[i].idx))) return i;
+  }
+  return -1;
+}
 function buildGamesList() {
   const list = el('gameList');
   list.replaceChildren();
@@ -6545,7 +6558,8 @@ function buildGamesList() {
   let lastKey = null;
   state.rows = [];
   state.headers = [];
-  for (const g of ordered) {
+  state.nextDivider = null;
+  const appendGame = (g, pinned) => {
     if (multi && g.tournamentKey !== lastKey) {
       lastKey = g.tournamentKey;
       const hdr = document.createElement('div');
@@ -6556,15 +6570,29 @@ function buildGamesList() {
       list.appendChild(hdr);
       state.headers.push({ el: hdr, key: g.tournamentKey });
     }
-    const row = makeGameRow(g);
+    const row = makeGameRow(g, pinned);
     list.appendChild(row);
     state.rows.push({ row, game: g });
+  };
+  const nextIdx = ordered.length > 1 ? nextAvailableIdx(ordered, state.currentCollectionName) : -1;
+  if (nextIdx >= 0) {
+    appendGame(ordered[nextIdx], true);
+    const div = document.createElement('hr');
+    div.className = 'next-divider';
+    list.appendChild(div);
+    state.nextDivider = div;
+    lastKey = null;   // the rest re-emits its own group headers in order
+    for (let i = 0; i < ordered.length; i++) {
+      if (i !== nextIdx) appendGame(ordered[i], false);
+    }
+  } else {
+    for (const g of ordered) appendGame(g, false);
   }
 }
 
-function makeGameRow(g) {
+function makeGameRow(g, pinned = false) {
   const row = document.createElement('div');
-  row.className = 'g-row';
+  row.className = 'g-row' + (pinned ? ' next' : '');
   const info = document.createElement('div');
   info.style.cssText = 'flex:1;min-width:0;';
   const t = document.createElement('div'); t.className = 'g-title'; t.textContent = g.rowTitle;
@@ -6597,6 +6625,13 @@ function makeGameRow(g) {
   ann.onclick = (ev) => { ev.stopPropagation(); openAnnModal(g); };
   syncAnnChipElement(ann, key);
   row.appendChild(info);
+  if (pinned) {
+    const badge = document.createElement('span');
+    badge.className = 'g-next';
+    badge.textContent = 'Next up \u25B8';
+    badge.title = 'Next available game';
+    row.appendChild(badge);
+  }
   row.appendChild(chk);
   row.appendChild(ann);
   row.appendChild(c);
@@ -6627,6 +6662,14 @@ function syncAnnChip(key) {
     }
   }
 }
+// v2.34: rebuild the list so the pinned "Next up" game follows the played set.
+// No-op unless the games view is the one on screen (avoids rebuilding 2k rows
+// while a game is open or the user is on the landing view).
+function refreshNextPin() {
+  if (!state.games || el('view-games').hidden) return;
+  buildGamesList();
+  applyQuery();
+}
 // Re-evaluate every row after a game ends or the docs are hydrated.
 function refreshAnnChips() {
   for (const { row, game } of state.rows || []) {
@@ -6640,6 +6683,7 @@ function applyQuery() {
   if (!state.games) return;
   const inp = el('gamesSearch');
   state.query = inp ? inp.value : '';
+  if (state.nextDivider) state.nextDivider.hidden = !!state.query;
   let shown = 0;
   const visByKey = new Map();
   for (const { row, game } of state.rows) {
@@ -6676,6 +6720,7 @@ function backToGames() {
   clearOpenSession();                // explicit exit: no auto-restore on the next load
   refreshAnnChips();                 // the row's chip may have just become available
   show('view-games');
+  refreshNextPin();                  // v2.34: pin follows the freshly finished game
 }
 
 // ── Mode prompt → game entry (GTM or browse) ──
@@ -7257,13 +7302,6 @@ function advanceClick() {
   }
   persistProgressForCurrentGame();   // spec 028: resume point survives a reload
 }
-function replayDemo() {
-  if (!state.game) return;
-  const savedSide = state.side;
-  state.finished = false;
-  startGame(state.game, savedSide, true);
-  persistProgressForCurrentGame();   // replay forgets the old position
-}
 
 // ── Annotation dock ──
 function syncDock() {
@@ -7352,11 +7390,11 @@ function closeOpeningsModal() {
     startTimer(true);
   }
 }
-function stepTimeFor(p) {     // ms recorded for this ply when it was a guessed move
+function stepTimeFor(p) {     // ms recorded for this ply's move number — mirrored onto both sides
   if (!p || !state.steps) return null;
   for (let i = 0; i < state.steps.length; i++) {
     const a = state.steps[i].answer;
-    if (a && a.pi === p.pi) return state.stepTimes[i] == null ? null : state.stepTimes[i];
+    if (a && a.n === p.n) return state.stepTimes[i] == null ? null : state.stepTimes[i];
   }
   return null;
 }
@@ -7450,15 +7488,22 @@ function fmtPgnTime(ms) {
 }
 // Map answer-ply index → time spent on that guessed move (ms), rebuilt from
 // the stored per-step times with the same step model (works for both the open
-// game and a finished collection game reviewed from the listing).
+// game and a finished collection game reviewed from the listing). v2.34: the
+// recorded time is mirrored onto BOTH plies of that move number, matching the
+// move-list display.
 function moveTimesByPlyFor(plies, side, stepTimes) {
   const out = {};
   if (!Array.isArray(plies) || !Array.isArray(stepTimes)) return out;
   const { steps } = buildSteps(buildPairs(plies), side);
+  const byMove = {};
   steps.forEach((s, i) => {
     const t = stepTimes[i];
-    if (s.answer && typeof t === 'number' && t >= 0) out[s.answer.pi] = t;
+    if (s.answer && typeof t === 'number' && t >= 0) byMove[s.answer.n] = t;
   });
+  for (const p of plies) {
+    const t = byMove[p.n];
+    if (typeof t === 'number') out[p.pi] = t;
+  }
   return out;
 }
 function annotatedPgnFor(game, userAnns, analysisMs, moveTimes) {
@@ -7490,54 +7535,16 @@ function toast(msg) {
   counter.textContent = msg;
   setTimeout(() => { counter.textContent = prev; }, 1600);
 }
-async function sharePgn() {
-  const text = annotatedPgn();
-  try {
-    if (navigator.share) {
-      const file = new File([text], safePgnFilename(), { type: 'application/x-chess-pgn' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ title: state.game.title, files: [file] });
-        return;
-      }
-      await navigator.share({ title: state.game.title, text });
-      return;
-    }
-    await navigator.clipboard.writeText(text);
-    toast('Copied (no share sheet here)');
-  } catch (e) {
-    toast('Share failed: ' + (e.message || e.name));
-  }
-}
 async function copyPgn() {
   try { await navigator.clipboard.writeText(annotatedPgn()); toast('Copied'); }
   catch (e) { toast('Copy failed'); }
 }
-function downloadPgn() {
-  const text = annotatedPgn();
-  const blob = new Blob([text], { type: 'application/x-chess-pgn' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = safePgnFilename();
-  document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
-}
-// Single-game Lichess export from the finish dock: pre-select the current
-// game and reuse the collection-level export modal, straight to the target
-// step (openExport(true)). The idx maps back into state.games; the game
-// title + annotated PGN are snapshotted now (state.game is gone after the
-// OAuth redirect reloads the page), and savePendingExportIntent serializes
-// them, so an unauthenticated share resumes correctly after login.
-function shareToLichess() {
-  if (!state.game || state.game.idx == null || !state.games) return;
-  state.exportSel = new Set([state.game.idx]);
-  state.exSingleIdx = state.game.idx;
-  state.exSingleTitle = state.game.title || '';
-  try { state.exSinglePgn = annotatedPgn(); } catch { state.exSinglePgn = state.game.raw || ''; }
-  openExport(true);
-}
-function safePgnFilename() {
-  const title = (state.game && state.game.title) || 'solchess';
-  return title.replace(/[^\w\-]+/g, '_').slice(0, 60) + '.pgn';
+// v2.34: the finish dock offers only Copy + the Lichess Importer tool. The
+// importer opens in a new tab with the annotated PGN already copied so it can
+// be pasted straight in; no OAuth / study upload happens from this page.
+function openImporter() {
+  try { navigator.clipboard?.writeText(annotatedPgn()).catch(() => {}); } catch { /* private mode */ }
+  window.open('/importer/', '_blank', 'noopener');
 }
 
 // ── Copy position (browse title bar) + GTM current-position lookup ──

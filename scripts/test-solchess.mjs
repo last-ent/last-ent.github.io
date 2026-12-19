@@ -84,10 +84,44 @@ run('pauseTimer();');
 ok(run('state.timer.running === false && moveElapsed() === gameElapsed() - state.moveTimer.startElapsedMs'), 'pause freezes both clocks together');
 run('state.timer.running = false; state.timer.elapsedMs = 0; state.timer.anchor = 0;');
 run('state.moveTimer.active = false; state.moveTimer.startElapsedMs = 0; state.stepTimes = []; state.lastMoveMs = null;');
-run('state.steps = [{ answer: { pi: 2 }, after: null }]; state.stepTimes = [4200];');
-ok(run('stepTimeFor({ pi: 2 })') === 4200, 'step time lookup by guessed ply');
-ok(run('stepTimeFor({ pi: 3 })') === null, 'no step time for other plies');
+run('state.steps = [{ answer: { n: 2, turn: "w", pi: 0 }, after: { n: 2, turn: "b", pi: 1 } }]; state.stepTimes = [4200];');
+ok(run('stepTimeFor({ n: 2, turn: "w", pi: 0 })') === 4200, 'step time lookup on the guessed move');
+ok(run('stepTimeFor({ n: 2, turn: "b", pi: 1 })') === 4200, 'step time mirrored to the reply side (same move number)');
+ok(run('stepTimeFor({ n: 3, turn: "w", pi: 2 })') === null, 'no step time for other move numbers');
 run('state.steps = []; state.stepTimes = [];');
+
+console.log('GTM per-move time export mirrored both sides (v2.34)');
+{
+  const plies = [
+    { n: 1, turn: 'w', san: 'e4', pi: 0 },
+    { n: 1, turn: 'b', san: 'e5', pi: 1 },
+    { n: 2, turn: 'w', san: 'Nf3', pi: 2 },
+    { n: 2, turn: 'b', san: 'Nc6', pi: 3 },
+    { n: 3, turn: 'w', san: 'Bb5', pi: 4 },
+  ];
+  run('state.skipMoves = 0;');
+  run(`globalThis.__pl = ${JSON.stringify(plies)};`);
+  ok(run('(() => { const m = moveTimesByPlyFor(__pl, "white", [4200, 3100]); return m[0] === 4200 && m[1] === 4200 && m[2] === 3100 && m[3] === 3100 && m[4] === undefined; })()'),
+    'white guess times mirrored onto White + Black plies of each move');
+  ok(run('(() => { const m = moveTimesByPlyFor(__pl, "black", [1000, 2000]); return m[0] === 1000 && m[1] === 1000 && m[2] === 2000 && m[3] === 2000; })()'),
+    'black guess times mirrored onto White + Black plies of each move');
+  run('state.skipMoves = 6;');
+}
+
+console.log('collection next-available pin (v2.34)');
+{
+  run('sync.playedDoc = { games: { [playedKeyOf("Test", "1")]: { completedAt: "x" } } };');
+  ok(run('nextAvailableIdx([{ idx: 1 }, { idx: 2 }, { idx: 3 }], "Test")') === 1,
+    'first unplayed game in order');
+  ok(run('nextAvailableIdx([{ idx: 3 }, { idx: 2 }, { idx: 1 }], "Test")') === 0,
+    'follows the order passed in');
+  ok(run('nextAvailableIdx([{ idx: 1 }], "Test")') === -1,
+    'all played → no pin');
+  run('sync.playedDoc = { games: {} };');
+  ok(run('nextAvailableIdx([{ idx: 1 }, { idx: 2 }], "Test")') === 0,
+    'nothing played → first game pinned');
+  run('sync.playedDoc = null;');
+}
 
 console.log('GTM configurable opening skip (v2.30)');
 {
