@@ -272,6 +272,13 @@
   .mv-table .mv-cell .cm { color: #5f5f5f; font-size: 0.72rem; margin-left: 4px; }
   .mv-table .mv-time { color: #6f6f6f; font-size: 0.75rem; margin-left: 6px; font-variant-numeric: tabular-nums; }
   .mv-table tr.current td { color: #c8825f; }
+  /* v2.30: skipped-opening pre-modal list (static rows, tap anywhere closes) */
+  .openings-list {
+    width: min(88vw, 420px); max-height: 52vh; max-height: 52dvh; overflow-y: auto;
+    background: #202020; border: 1px solid #333; border-radius: 10px;
+  }
+  .openings-list .mv-table .mv-cell { cursor: default; }
+  .openings-list .mv-table .mv-cell:hover { color: #bbb; background: transparent; }
 
   /* ── mode prompt (guess vs browse) ── */
   .mode-row { display: flex; gap: 10px; width: min(300px, 84vw); }
@@ -4360,6 +4367,9 @@ class Chess {
       <button class="tool-btn" id="posBtn" onclick="openCurrentPos()" aria-label="view current position" title="View current position">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>
       </button>
+      <button class="tool-btn" id="skipBtn" onclick="openSkipModal()" aria-label="opening skip setting" title="Opening skip setting">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 .33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
 
     <div class="meta">
@@ -4625,6 +4635,33 @@ class Chess {
   </form>
 </div>
 
+<!-- SKIP SETTING (v2.30, gear in the play bar): opening full moves skipped -->
+<div class="pos-overlay" id="skipModal" hidden onclick="if(event.target===this) closeSkipModal()">
+  <div class="pos-caption">Guess the Move</div>
+  <form class="side-actions pw-actions" onsubmit="return saveSkipConfig(event)">
+    <label class="mini" for="skipMoves">Skip first N opening moves (guessing starts at move N+1)</label>
+    <input class="search" id="skipMoves" type="number" min="0" max="200" step="1">
+    <div class="pw-btns">
+      <button type="submit" class="side-btn white">Save</button>
+      <button type="button" class="side-btn black" onclick="closeSkipModal()">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<!-- SKIPPED OPENING MOVES (v2.30): fresh-start pre-modal listing the given
+     moves 1..N for both sides (plus White's N+1 ply when playing Black).
+     Static list — tap anywhere to collapse and return to button mode. -->
+<div class="pos-overlay" id="openingsModal" hidden onclick="closeOpeningsModal()">
+  <div class="pos-caption">Opening moves</div>
+  <div class="openings-list">
+    <table class="mv-table">
+      <thead><tr><th>#</th><th>White</th><th>Black</th></tr></thead>
+      <tbody id="openingsBody"></tbody>
+    </table>
+  </div>
+  <div class="pos-hint" id="openingsHint">tap anywhere to start guessing</div>
+</div>
+
 <!-- LICHESS EXPORT (OAuth2 PKCE login; one study per upload, hard 64-game cap) -->
 <div class="pos-overlay" id="exportModal" hidden onclick="if(event.target===this) closeExport()">
   <div class="pos-caption">Export to Lichess</div>
@@ -4814,7 +4851,14 @@ class Chess {
 // v2.29 = collection cards show a game-count badge (right-aligned, derived by
 // fetching each plain collection once) and game rows show mainline move count
 // + result ("41 moves · 1-0").
-const SOLCHESS_VERSION = 'v2.29';
+// v2.30 = configurable skipped opening moves (gear in the play bar: "Skip first
+// N opening moves", default 6 → guessing starts at move N+1, persisted in
+// localStorage) + a start-of-game pre-modal listing the skipped moves (moves
+// 1..N for both sides — plus White's N+1 ply as Black, matching the reveal rule)
+// that dismisses on tap back to button mode (clock paused while open).
+const SOLCHESS_VERSION = 'v2.30';
+const SKIP_MOVES_KEY = 'solchess-skip-moves';
+const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14', glyph: '\u2a72' },  // ⩲ White slightly better
@@ -4913,6 +4957,10 @@ const state = {
   browse: null,               // browse session: {game, root, path, side, flip, sel, chess, error}
   boardTheme: (function () {  // persisted display preference; safe in any sandbox
     try { return localStorage.getItem('solchess-theme') || 'wood'; } catch { return 'wood'; }
+  })(),
+  skipMoves: (function () {   // v2.30: full opening moves skipped before guessing (default 6 → move 7)
+    try { const v = parseInt(localStorage.getItem(SKIP_MOVES_KEY), 10); return Number.isFinite(v) && v >= 0 ? v : SKIP_MOVES_DEFAULT; }
+    catch { return SKIP_MOVES_DEFAULT; }
   })(),
   // ── lichess export ──
   lichess: {
@@ -6839,11 +6887,19 @@ function skipVariation(text, i) {
 }
 
 // ── Step model (side-aware) ──
-// Guessing starts at START_MOVE (full move number): moves before it are shown
-// as given opening context (movelist + reveal display), the user guesses from
-// move START_MOVE onward. Each step = { answer: user's move N, after: reply } —
-// for White the reply is Black's move N, for Black it's White's move N+1.
-const START_MOVE = 7;
+// Guessing starts at startMoveOf() = skipMoves + 1 (full move number): moves
+// before it are shown as given opening context (movelist + start pre-modal),
+// the user guesses from move startMoveOf() onward. Each step = { answer: user's
+// move N, after: reply } — for White the reply is Black's move N, for Black
+// it's White's move N+1. v2.30: skipMoves is configurable (persisted).
+function startMoveOf() { return state.skipMoves + 1; }
+function setSkipMoves(v) {
+  const n = parseInt(v, 10);
+  if (!Number.isFinite(n) || n < 0) return false;
+  state.skipMoves = n;
+  try { localStorage.setItem(SKIP_MOVES_KEY, String(n)); } catch { /* private mode */ }
+  return true;
+}
 function flatPlies(pairs) {
   const out = [];
   for (const p of pairs) { if (p.w) out.push(p.w); if (p.b) out.push(p.b); }
@@ -6861,7 +6917,7 @@ function buildPairs(plies) {
   }
   return pairs;
 }
-function buildSteps(pairs, side) {
+function buildSteps(pairs, side, startMove = startMoveOf()) {
   const all = flatPlies(pairs);
   const turn = side === 'white' ? 'w' : 'b';
   const user = all.filter((p) => p.turn === turn);
@@ -6869,11 +6925,26 @@ function buildSteps(pairs, side) {
   const oppByN = new Map(opp.map((q) => [q.n, q]));
   const steps = [];
   for (const p of user) {
-    if (p.n < START_MOVE) continue;
+    if (p.n < startMove) continue;
     const replyN = side === 'white' ? p.n : p.n + 1;
     steps.push({ answer: p, after: oppByN.get(replyN) || null });
   }
   return { all, user, opp, steps };
+}
+// v2.30: the moves shown as given/revealed at a step — the SINGLE reveal rule
+// shared by the move list, gtmFen() and the start-of-game skipped-moves modal.
+// At k=0 it lists the skipped opening: moves 1..(startMove-1) both sides, plus
+// White's startMove-th ply when the user plays Black (Black guesses that move).
+function visibleMoveRows(pairs, side, startMove, k) {
+  const pre = startMove - 1;
+  const rows = [];
+  for (let i = 0; i < pairs.length; i++) {
+    const showW = i < pre + k + (side === 'black' ? 1 : 0);
+    const showB = i < pre + k;
+    if (!showW && !showB) break;
+    rows.push({ pair: pairs[i], showW, showB, current: k > 0 && i === pre + k - 1 });
+  }
+  return rows;
 }
 function shortLabel(p) { return p ? `${p.n}${p.turn === 'w' ? '.' : '...'} ${p.san}` : ''; }
 function plyDisp(p) {
@@ -6937,7 +7008,8 @@ function startGame(g, side, keepAnns = false) {
   if (!keepAnns) state.userAnns = {};
   const pairs = buildPairs(parsed.plies);
   state.game = { ...parsed, title: g.title, raw: g.raw, pairs, idx: g.idx };
-  const { steps } = buildSteps(pairs, side);
+  const startMove = startMoveOf();
+  const { steps } = buildSteps(pairs, side, startMove);
   if (!steps.length) {
     show('view-games');
     el('gamesError').textContent = `No moves to guess in "${g.title}".`;
@@ -6950,6 +7022,7 @@ function startGame(g, side, keepAnns = false) {
   state.stepIndex = 0;
   state.finishing = false;
   state.finished = false;
+  el('openingsModal').hidden = true;   // v2.30: only a fresh start re-opens the skipped-moves modal
   // spec 028: resume this game where it stopped (same side + same step count).
   // Replay (keepAnns) is an explicit restart, so it ignores the stored position.
   const resumeProg = keepAnns
@@ -6997,6 +7070,7 @@ function startGame(g, side, keepAnns = false) {
   renderPlay();
   syncDock();
   saveOpenSession();
+  const showOpenings = !resuming && !state.finished && state.stepIndex === 0 && state.skipMoves > 0;
   if (state.finished) {          // spec 028: a finished game opens on its finish dock
     state.timer.running = false;
     state.timer.anchor = 0;
@@ -7011,6 +7085,16 @@ function startGame(g, side, keepAnns = false) {
     clearInterval(timerInterval);
     timerInterval = null;
     renderTimers();
+  } else if (showOpenings) {
+    // v2.30: skipped-opening pre-modal opens before the first guess; the game
+    // clock stays paused until the player taps it away (see closeOpeningsModal).
+    state.timer.running = false;
+    state.timer.anchor = 0;
+    state.moveTimer.active = false;
+    clearInterval(timerInterval);
+    timerInterval = null;
+    renderTimers();
+    openOpeningsModal();
   } else {
     startTimer(!resuming);   // fresh game resets; a resumed game continues its saved clock
   }
@@ -7029,14 +7113,16 @@ function renderPlay() {
   opp.classList.remove('finished-msg');
   if (state.stepIndex === 0) {
     const plyAt = (n, t) => state.game.plies.find((p) => p.n === n && p.turn === t) || null;
+    const startMove = startMoveOf();
     if (state.side === 'white') {
-      // opening given: show the last pre-revealed full move, then ask for 7.
-      ans.textContent = '\u25B8 ' + plyDisp(plyAt(START_MOVE - 1, 'w'));
-      opp.textContent = plyDisp(plyAt(START_MOVE - 1, 'b'));
+      // opening given: show the last pre-revealed full move, then ask for the next.
+      const lw = plyAt(startMove - 1, 'w'), lb = plyAt(startMove - 1, 'b');
+      ans.textContent = lw ? '\u25B8 ' + plyDisp(lw) : '';
+      opp.textContent = lb ? plyDisp(lb) : '';
     } else {
-      // White's START_MOVE-th move just landed; Black is to guess its own.
+      // White's startMove-th move just landed; Black is to guess its own.
       ans.textContent = '';
-      opp.textContent = plyDisp(plyAt(START_MOVE, 'w'));
+      opp.textContent = plyDisp(plyAt(startMove, 'w'));
     }
     prompt.textContent = promptText(0);
   } else {
@@ -7050,10 +7136,10 @@ function renderPlay() {
 }
 
 // GTM counter: real move numbers, not guess-step counts. Guessing starts at
-// START_MOVE (7), so the first guess shows "Move 7 of <total>"; after a reveal
-// it shows the last revealed answer's move number. The denominator is the
-// game's total full moves (last ply's move number), regardless of side or how
-// many plies are guessable.
+// startMoveOf() (default 7), so the first guess shows "Move 7 of <total>"; after
+// a reveal it shows the last revealed answer's move number. The denominator is
+// the game's total full moves (last ply's move number), regardless of side or
+// how many plies are guessable.
 function moveCounterText() {
   if (state.finished || state.stepIndex >= state.totalSteps) return 'Complete!';
   const plies = (state.game && state.game.plies) || [];
@@ -7063,7 +7149,7 @@ function moveCounterText() {
   const current = state.steps[state.stepIndex];
   const moveNo = (revealed && revealed.answer && revealed.answer.n)
     || (current && current.answer && current.answer.n)
-    || START_MOVE;
+    || startMoveOf();
   return `Move ${moveNo} of ${totalMoves}`;
 }
 
@@ -7142,23 +7228,48 @@ function toggleMoves() {
 function renderMoves() {
   const body = el('movesBody');
   body.replaceChildren();
-  const pairs = state.game.pairs;
-  const k = state.stepIndex;
-  const pre = START_MOVE - 1;   // opening moves shown as given, before any guess
-  for (let i = 0; i < pairs.length; i++) {
-    const showW = i < pre + k + (state.side === 'black' ? 1 : 0);
-    const showB = i < pre + k;
-    if (!showW && !showB) break;
+  for (const { pair, showW, showB, current } of visibleMoveRows(state.game.pairs, state.side, startMoveOf(), state.stepIndex)) {
     const tr = document.createElement('tr');
-    if (k > 0 && i === pre + k - 1) tr.className = 'current';
-    const n = document.createElement('td'); n.textContent = pairs[i].n + '.'; tr.appendChild(n);
-    const tdW = document.createElement('td'); if (showW && pairs[i].w) tdW.innerHTML = cellHtml(pairs[i].w); tr.appendChild(tdW);
-    const tdB = document.createElement('td'); if (showB && pairs[i].b) tdB.innerHTML = cellHtml(pairs[i].b); tr.appendChild(tdB);
+    if (current) tr.className = 'current';
+    const n = document.createElement('td'); n.textContent = pair.n + '.'; tr.appendChild(n);
+    const tdW = document.createElement('td'); if (showW && pair.w) tdW.innerHTML = cellHtml(pair.w); tr.appendChild(tdW);
+    const tdB = document.createElement('td'); if (showB && pair.b) tdB.innerHTML = cellHtml(pair.b); tr.appendChild(tdB);
     body.appendChild(tr);
   }
   body.querySelectorAll('.mv-cell').forEach((c) => {
     c.onclick = (e) => { e.stopPropagation(); openPos(Number(c.dataset.pi)); };
   });
+}
+// ── Skipped-opening pre-modal (v2.30) ──
+// On a fresh GTM start with skipMoves > 0, list the given opening moves (the
+// exact visibleMoveRows at step 0: moves 1..skip both sides, plus White's
+// skip+1 ply when playing Black) so the player sees what they skipped before
+// guessing starts. Static list; tap anywhere collapses back to button mode.
+function renderOpeningsModal() {
+  const body = el('openingsBody');
+  body.replaceChildren();
+  if (!state.game) return;
+  for (const { pair, showW, showB } of visibleMoveRows(state.game.pairs, state.side, startMoveOf(), 0)) {
+    const tr = document.createElement('tr');
+    const n = document.createElement('td'); n.textContent = pair.n + '.'; tr.appendChild(n);
+    const tdW = document.createElement('td'); if (showW && pair.w) tdW.innerHTML = cellHtml(pair.w); tr.appendChild(tdW);
+    const tdB = document.createElement('td'); if (showB && pair.b) tdB.innerHTML = cellHtml(pair.b); tr.appendChild(tdB);
+    body.appendChild(tr);
+  }
+  el('openingsHint').textContent = `tap anywhere to start guessing \u00b7 first guess: move ${startMoveOf()}`;
+}
+function openOpeningsModal() {
+  renderOpeningsModal();
+  el('openingsModal').hidden = false;
+}
+function closeOpeningsModal() {
+  const m = el('openingsModal');
+  if (!m || m.hidden) return;
+  m.hidden = true;
+  // v2.30: the game clock starts when the pre-modal collapses (fresh start)
+  if (state.game && !state.finished && state.stepIndex === 0 && !state.timer.running) {
+    startTimer(true);
+  }
 }
 function stepTimeFor(p) {     // ms recorded for this ply when it was a guessed move
   if (!p || !state.steps) return null;
@@ -7354,15 +7465,11 @@ function safePgnFilename() {
 function gtmFen() {
   const g = state.game;
   if (!g || !g.plies.length) return DEFAULT_POSITION;
-  const pre = START_MOVE - 1;
   const k = state.finished ? state.totalSteps : state.stepIndex;
   let lastPi = -1;
-  for (let i = 0; i < g.pairs.length; i++) {
-    const showW = i < pre + k + (state.side === 'black' ? 1 : 0);
-    const showB = i < pre + k;
-    if (!showW && !showB) break;
-    if (showW && g.pairs[i].w) lastPi = g.pairs[i].w.pi;
-    if (showB && g.pairs[i].b) lastPi = g.pairs[i].b.pi;
+  for (const { pair, showW, showB } of visibleMoveRows(g.pairs, state.side, startMoveOf(), k)) {
+    if (showW && pair.w) lastPi = pair.w.pi;
+    if (showB && pair.b) lastPi = pair.b.pi;
   }
   return lastPi >= 0 ? g.plies[lastPi].fen : DEFAULT_POSITION;
 }
@@ -8285,6 +8392,25 @@ function saveEngineConfig(ev) {
   } catch { /* private mode */ }
   el('engineModal').hidden = true;
   SF.applyConfig();
+  return false;
+}
+
+// ── Skipped-opening setting (v2.30): persisted in localStorage ──
+function openSkipModal() {
+  el('skipMoves').value = state.skipMoves;
+  el('skipModal').hidden = false;
+}
+function closeSkipModal() { el('skipModal').hidden = true; }
+function saveSkipConfig(ev) {
+  ev.preventDefault();
+  const n = parseInt(el('skipMoves').value, 10);
+  if (!Number.isFinite(n) || n < 0) return false;
+  el('skipModal').hidden = true;
+  if (n === state.skipMoves) return false;
+  setSkipMoves(n);
+  // Apply the new skip right away: restart the open GTM game at it (fresh
+  // start, so the skipped-moves pre-modal opens for the new count).
+  if (state.game && inPlayView()) startGame(state.game, state.side);
   return false;
 }
 
