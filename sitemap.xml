@@ -7,7 +7,7 @@
                         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
  <url>
   <loc>https://last-ent.com/</loc>
-  <lastmod>2026-12-17T05:52:00Z</lastmod>
+  <lastmod>2026-12-19T16:15:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/2019/</loc>
@@ -116,6 +116,10 @@
  <url>
   <loc>https://last-ent.com/grader/</loc>
   <lastmod>2026-12-17T05:52:00Z</lastmod>
+ </url>
+ <url>
+  <loc>https://last-ent.com/importer/</loc>
+  <lastmod>2026-12-19T16:15:00Z</lastmod>
  </url>
  <url>
   <loc>https://last-ent.com/index-1.html</loc>
