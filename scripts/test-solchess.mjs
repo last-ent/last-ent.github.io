@@ -317,7 +317,7 @@ console.log('per-move time export uses Lichess %clk (v2.31)');
   ok(at.includes('{ Analysis time: 1:05 }'), 'analysis time comment intact');
 }
 
-console.log('collection progress stats (v2.32)');
+console.log('collection progress stats (v2.33)');
 {
   run(`
     globalThis.__cp = collProgressStats("Spassky", 10,
