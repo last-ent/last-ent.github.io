@@ -96,6 +96,46 @@ ok(run('__g.plies[0].preComment') === 'An instructive game.', 'GTM pre-comment i
 ok(run('__g.plies[2].comment') === 'main note', 'GTM comment attachment intact');
 ok(run('__g.error') === null, 'GTM parse error-free');
 
+console.log('collection rows: move count + result');
+{
+  // countPgnMoves: mirrors parsePgn's tokenizer (no legality replay)
+  ok(run('countPgnMoves(' + JSON.stringify(PGN1) + ')') === 3,
+    'countPgnMoves: 5 mainline plies → 3 full moves (variations/comments/NAGs skipped)');
+  ok(run('countPgnMoves(' + JSON.stringify(PGN2) + ')') === 1,
+    'countPgnMoves: 2 mainline plies → 1 full move');
+  ok(run('countPgnMoves("1. e4 e5 2. Nf3 Nc6 3. Bb5 1-0")') === 3,
+    'countPgnMoves: result token not counted');
+  ok(run('countPgnMoves("1.e4 e5 2.Nf3")') === 2,
+    'countPgnMoves: glued move numbers handled');
+  ok(run('countPgnMoves("1. e4 {a (tricky) comment} e5 (1... c5 2. Nf3) 2. Nf3 *")') === 2,
+    'countPgnMoves: comments + variations + result skipped');
+  ok(run('countPgnMoves("1. e4 e5 2. Nf3!? Nc6 $14")') === 2,
+    'countPgnMoves: quality glyphs + NAGs not counted');
+
+  // enrichGame carries result + moves; rowMeta renders "N moves · result"
+  run('globalThis.__eg = enrichGame(' + JSON.stringify(PGN1) + ', 1);');
+  ok(run('__eg.result') === '1-0', 'enrichGame: Result tag captured');
+  ok(run('__eg.moves') === 3, 'enrichGame: full move count attached');
+  const meta = run('rowMeta(__eg, "round")');
+  ok(meta === '3 moves · 1-0', 'rowMeta: "3 moves · 1-0" (moves before result)');
+  ok(run('rowMeta(__eg, "round")').indexOf('3 moves') < run('rowMeta(__eg, "round")').indexOf('1-0'),
+    'rowMeta: moves precede result');
+  run('globalThis.__eg2 = enrichGame(' + JSON.stringify(PGN2) + ', 1);');
+  ok(run('__eg2.result') === '*', 'enrichGame: ongoing result is *');
+  ok(run('rowMeta(__eg2, "round")') === '1 move', 'rowMeta: singular move + ongoing result hidden');
+  run('globalThis.__eg3 = enrichGame("[Event \\"E\\"]\\n[Round \\"3\\"]\\n[Result \\"1/2-1/2\\"]\\n[ECO \\"C67\\"]\\n\\n1. e4 e5 1/2-1/2", 1);');
+  ok(run('rowMeta(__eg3, "round")') === 'Rd 3 · 1 move · 1/2-1/2 · C67',
+    'rowMeta: Rd · moves · result · ECO');
+
+  // count badge text/visibility (fake element; DOM-less harness)
+  run('globalThis.__b = { textContent: "", hidden: true }; setCountBadge(__b, 10);');
+  ok(run('__b.textContent') === '10 games' && run('__b.hidden') === false, 'badge: plural games');
+  run('setCountBadge(__b, 1);');
+  ok(run('__b.textContent') === '1 game' && run('__b.hidden') === false, 'badge: singular game');
+  run('setCountBadge(__b, undefined);');
+  ok(run('__b.hidden') === true, 'badge: hidden when count unknown');
+}
+
 console.log('tree parse: structure');
 run(`globalThis.__t = parseGameTree(${JSON.stringify(PGN1)});`);
 ok(run('__t.error') === null, 'tree parse error-free');
@@ -235,6 +275,8 @@ console.log('DOM consistency (ids + inline handlers)');
 {
   const ids = new Set();
   for (const m of html.matchAll(/id="([^"]+)"/g)) ids.add(m[1]);
+  // ids created at runtime (`btn.id = 'collToggle'`) count too
+  for (const m of scripts[1].matchAll(/\.id\s*=\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
   const elRefs = new Set();
   for (const m of scripts[1].matchAll(/\bel\('([^']+)'\)/g)) elRefs.add(m[1]);
   const missingIds = [...elRefs].filter((id) => !ids.has(id));

@@ -54,6 +54,15 @@
   .card:active { transform: scale(0.99); }
   .card .c-title { color: #ddd; font-size: 1.02rem; font-weight: 600; }
   .card .c-meta { color: #777; font-size: 0.8rem; }
+  /* game-count badge on a collection card (right-aligned, title stays full width) */
+  .card .c-row { display: flex; align-items: flex-start; gap: 10px; }
+  .card .c-row .c-title { flex: 1; min-width: 0; }
+  .card .c-count {
+    flex: 0 0 auto; margin-top: 1px; color: #9a9a9a; font-size: 0.76rem; font-weight: 600;
+    background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 999px;
+    padding: 2px 9px; white-space: nowrap;
+  }
+  .card .c-count[hidden] { display: none; }
   /* Spec 023: link card to the Lichess PGN Study Grader + section divider */
   a.grader-link { text-decoration: none; color: inherit; border-color: #4a3a2e; }
   a.grader-link .c-title { color: #e0ccc4; }
@@ -4802,7 +4811,10 @@ class Chess {
 // the preferred collection is shown (the rest collapsed).
 // v2.28 = eval picker/display uses lila's exact slight-edge glyphs ⩲/⩱ instead
 // of ASCII +=/=+ (cosmetic only: stored keys, NAG codes and exports unchanged).
-const SOLCHESS_VERSION = 'v2.28';
+// v2.29 = collection cards show a game-count badge (right-aligned, derived by
+// fetching each plain collection once) and game rows show mainline move count
+// + result ("41 moves · 1-0").
+const SOLCHESS_VERSION = 'v2.29';
 const EVALS = [
   { sym: '=',   nag: '$10' },
   { sym: '+=',  nag: '$14', glyph: '\u2a72' },  // ⩲ White slightly better
@@ -4867,6 +4879,8 @@ const state = {
   collectionsBase: COLLECTIONS_DIR,
   collections: null,          // [{id,title}] (per listing; refetch-friendly)
   collCache: new Map(),       // id → raw collection text (in-memory, MUST)
+  collCounts: new Map(),      // id → game count (derived; fills the card badge)
+  collCards: new Map(),       // id → collection card element (live badge updates)
   currentCollectionName: null,
   games: null,                // open collection: [{raw, idx, rowTitle, event, year, roundNum, hay, tournamentKey, ...}]
   orderMode: 'round',         // 'round' (tournament → round) | 'file'
@@ -5079,7 +5093,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistForHidden();
   else if (state.game) renderTimers();   // instant repaint on return (interval may have been throttled)
 });
-window.addEventListener('pagehide', persistForHidden);
+if (typeof window !== 'undefined') window.addEventListener('pagehide', persistForHidden);
 
 // Pure fns: `annTextFor` emits PGN NAG tokens (for export splicing);
 // `annDisplayFor` emits the display symbols/glyphs (for button + move list).
@@ -5936,10 +5950,53 @@ function enrichGame(block, idx) {
     roundNum,
     site: val('Site'),
     eco: val('ECO'),
+    result: cleanResult(val('Result')),   // '1-0' | '0-1' | '1/2-1/2' | '*' | null
+    moves: countPgnMoves(block),          // full moves in the mainline (no replay)
     // search haystack: white + black + chapterName + event (normalized)
     hay: normKey(`${val('White')} ${val('Black')} ${val('ChapterName')} ${event}`),
     tournamentKey: normKey(event) + '\u0000' + (year || ''),
   };
+}
+
+// Lightweight mainline move count (no legality replay) so the collection list
+// can show "N moves" without replaying every game. Mirrors parsePgn's
+// tokenizer — {…} comments, (…) variations, $N NAGs, ;/% lines, move numbers
+// (bare "12." / glued "12.Nf3"), quality glyphs and the result token are all
+// skipped — and returns full moves = ceil(mainline plies / 2).
+function countPgnMoves(block) {
+  const lines = String(block ?? '').split('\n');
+  let i0 = 0;
+  while (i0 < lines.length && TAG_LINE_RE.test(lines[i0])) i0++;
+  const text = lines.slice(i0).join('\n');
+  const n = text.length;
+  let i = 0, plies = 0;
+  while (i < n) {
+    const c = text[i];
+    if (c === '%' || c === ';') { const e = text.indexOf('\n', i); i = e < 0 ? n : e + 1; continue; }
+    if (c === '(') { i = skipVariation(text, i); continue; }
+    if (c === '[') { const e = text.indexOf(']', i + 1); i = e < 0 ? n : e + 1; continue; }
+    if (c === '{') { const e = text.indexOf('}', i + 1); i = e < 0 ? n : e + 1; continue; }
+    if (WS_RE.test(c)) { i++; continue; }
+    if (c === '$') { const m = /^\$(\d+)/.exec(text.slice(i, Math.min(n, i + 8))); i += m ? m[0].length : 1; continue; }
+    if (RESULT_RE.test(text.slice(i, Math.min(n, i + 12)))) break;
+    let j = i;
+    while (j < n && !STOP_RE.test(text[j])) j++;
+    const tok = text.slice(i, j);
+    if (tok) {
+      let sanToken = tok;
+      if (/^\d+\.{0,3}$/.test(tok)) { i = j; continue; }         // bare move number
+      const gm = /^\d+\.{0,3}(.+)$/.exec(tok);
+      if (gm) sanToken = gm[1];                                  // glued 12.Nf3
+      if (/^[!?]+$/.test(sanToken)) { i = j; continue; }          // standalone glyph
+      const sm = /^(.+?)([!?]+)$/.exec(sanToken);
+      if (sm) sanToken = sm[1];                                  // trailing !? on the SAN
+      if (sanToken) plies++;
+      i = j;
+      continue;
+    }
+    i++;
+  }
+  return Math.ceil(plies / 2);
 }
 
 // Fuzzy player search: every query token must be a case/accent-insensitive
@@ -5976,6 +6033,8 @@ function rowMeta(g, mode) {
   const bits = [];
   if (g.roundRaw) bits.push(`Rd ${g.roundRaw}`);
   if (mode === 'file' && g.event) bits.push(g.event + (g.year ? ` (${g.year})` : ''));
+  if (g.moves > 0) bits.push(`${g.moves} move${g.moves === 1 ? '' : 's'}`);
+  if (g.result && g.result !== '*') bits.push(g.result);
   if (g.eco && g.eco !== '?') bits.push(g.eco);
   return bits.join(' \u00b7 ');
 }
@@ -6104,13 +6163,51 @@ async function loadCollections() {
   else if (via === 'cached') syncToast('\u26A0 Offline \u00b7 ' + n + ' cached collection' + (n === 1 ? '' : 's'), 4000);
   else syncToast('\u2713 Synced \u00b7 ' + n + ' collection' + (n === 1 ? '' : 's'), 2500);
   renderCollections();
+  loadCollectionCounts();
+}
+
+// Fetch each plain collection once (SW-cached, in parallel) and count its
+// games with the same splitGames used on open, so the badge always matches the
+// list. Encrypted collections stay count-less until the password unlock
+// (openFromRaw records the true count then). Counts persist in state.collCounts.
+async function loadCollectionCounts() {
+  const colls = state.collections || [];
+  await Promise.all(colls.map(async (c) => {
+    if (c.encrypted) { updateCountBadge(c.id); return; }
+    if (state.collCounts.has(c.id)) { updateCountBadge(c.id); return; }
+    try {
+      const res = await fetch(state.collectionsBase + encodeURIComponent(c.id) + '.pgn');
+      if (!res.ok) return;
+      const count = splitGames(await res.text()).length;
+      state.collCounts.set(c.id, count);
+      updateCountBadge(c.id);
+    } catch { /* leave the badge hidden on a failed prefetch */ }
+  }));
+}
+
+function updateCountBadge(id) {
+  const card = state.collCards.get(id);
+  if (!card) return;
+  setCountBadge(card.querySelector('.c-count'), state.collCounts.get(id));
+}
+
+function setCountBadge(badge, count) {
+  if (!badge) return;
+  if (typeof count === 'number' && count >= 0) {
+    badge.textContent = count + (count === 1 ? ' game' : ' games');
+    badge.hidden = false;
+  } else {
+    badge.hidden = true;
+  }
 }
 
 function collCardEl(c) {
   const card = document.createElement('div');
   card.className = 'card';
   const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
-  card.innerHTML = `<div class="c-title"></div><div class="c-meta">${meta}</div>`;
+  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div>`;
+  setCountBadge(card.querySelector('.c-count'), state.collCounts.get(c.id));
+  state.collCards.set(c.id, card);
   card.querySelector('.c-title').textContent = (c.encrypted ? '\ud83d\udd12 ' : '') + c.title;
   card.onclick = () => openCollection(c.id, !!c.encrypted);
   return card;
@@ -6143,6 +6240,7 @@ function toggleColls() {
 function renderCollections() {
   const list = el('collList');
   list.replaceChildren();
+  state.collCards = new Map();
   const names = state.collections;
   if (!names.length) {
     el('collEmpty').hidden = false;
@@ -6229,6 +6327,12 @@ function openFromRaw(id, raw) {
     const meta = enrichGame(block, i + 1);
     return { raw: block, ...meta, title: meta.rowTitle };
   });
+  // Record the true game count (covers encrypted collections, whose count is
+  // unknowable until the password unlock).
+  if (state.collCounts.get(id) !== games.length) {
+    state.collCounts.set(id, games.length);
+    updateCountBadge(id);
+  }
   const si = el('gamesSearch');
   if (si) si.value = '';
   state.query = '';
