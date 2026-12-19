@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lichess Importer</title>
+  <script type="module" crossorigin src="./assets/index-B8DHth6M.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BOvDzpki.css">
+</head>
+<body>
+  <header class="head">
+    <h1>Lichess Importer</h1>
+    <p class="sub">Paste a PGN, derive an editable chapter name from its tags, then create a new chapter or overwrite an existing chapter's moves in one of your Lichess studies.</p>
+    <div id="sessionBar" class="session-bar"></div>
+  </header>
+
+  <main>
+    <section class="card" id="pgnCard">
+      <div class="row">
+        <h2>1 &middot; PGN</h2>
+        <span class="spacer"></span>
+        <button id="clearPgn" class="link" type="button">Clear</button>
+      </div>
+      <textarea id="pgnInput" spellcheck="false" placeholder='[Event "St Petersburg International Final"]
+[Site "St Petersburg"]
+[Date "1914.05.18"]
+[Round "7"]
+[White "Lasker, Emanuel"]
+[Black "Capablanca, Jose Raul"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. d4 exd4 6. Qxd4 Qxd4 7. Nxd4 Bd6 *'></textarea>
+      <p id="pgnStatus" class="status" hidden></p>
+      <p id="pgnError" class="error" hidden></p>
+    </section>
+
+    <section class="card" id="nameCard">
+      <div class="row">
+        <h2>2 &middot; Chapter name</h2>
+        <span class="spacer"></span>
+        <span id="nameCount" class="muted">0 / 100</span>
+      </div>
+      <label class="doc-field">
+        <span class="doc-label">Suggested from the PGN tags &mdash; edit freely</span>
+        <input id="chapterName" type="text" maxlength="100" placeholder="Chapter name" autocomplete="off">
+      </label>
+      <div class="row">
+        <span id="nameNote" class="muted">Paste a PGN to derive a name from its tags.</span>
+        <span class="spacer"></span>
+        <button id="resetName" class="link" type="button">Use suggested</button>
+      </div>
+      <p id="nameError" class="error" hidden></p>
+    </section>
+
+    <section class="card" id="targetCard">
+      <div class="row">
+        <h2>3 &middot; Target study</h2>
+      </div>
+      <div id="authSignedOut">
+        <p class="muted">Sign in with Lichess to browse your studies and chapters.</p>
+        <div class="row"><button id="loginBtn" class="primary" type="button">Sign in with Lichess</button></div>
+      </div>
+      <div id="authSignedIn" hidden>
+        <div class="row">
+          <span id="userName" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="logoutBtn" class="link" type="button">Sign out</button>
+        </div>
+        <p class="muted">Pick a study, then either create a new chapter with the name above or overwrite the selected chapter's moves.</p>
+        <input id="studySearch" class="search-strip" type="search" placeholder="Search your studies&hellip;" autocomplete="off">
+        <div class="two-col">
+          <div class="col">
+            <h3 id="studyLabel">Studies</h3>
+            <div id="studyList" class="list"></div>
+          </div>
+          <div class="col">
+            <h3 id="chapterLabel">Chapters</h3>
+            <div id="chapterList" class="list chapters"></div>
+          </div>
+        </div>
+        <p id="targetNote" class="status"></p>
+        <div class="row actions">
+          <button id="createBtn" class="primary" type="button">Create new chapter</button>
+          <button id="overwriteBtn" class="ghost" type="button">Overwrite chapter moves</button>
+        </div>
+        <p id="actionStatus" class="success" hidden></p>
+        <p id="actionError" class="error" hidden></p>
+      </div>
+      <p id="targetAuthError" class="error" hidden></p>
+    </section>
+  </main>
+
+</body>
+</html>

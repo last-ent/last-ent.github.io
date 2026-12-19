@@ -317,6 +317,25 @@ console.log('per-move time export uses Lichess %clk (v2.31)');
   ok(at.includes('{ Analysis time: 1:05 }'), 'analysis time comment intact');
 }
 
+console.log('collection progress stats (v2.32)');
+{
+  run(`
+    globalThis.__cp = collProgressStats("Spassky", 10,
+      { games: { [playedKeyOf("Spassky", "1")]: { completedAt: "x" }, [playedKeyOf("Spassky", "2")]: {} } },
+      { games: {
+          [playedKeyOf("Spassky", "3")]: { step: 4 },
+          [playedKeyOf("Spassky", "4")]: { step: 2, finished: true },
+          [playedKeyOf("Other", "1")]: { step: 2 },
+      } });
+  `);
+  ok(run('__cp.done') === 3 && run('__cp.inProgress') === 1 && run('__cp.total') === 10 && run('__cp.pct') === 30,
+    'progress counts played + finished, in-progress, ignores other collections');
+  ok(run('collProgressStats("Spassky", undefined, {}, {}).total') === null,
+    'unknown total (encrypted / not yet counted) has no bar');
+  ok(run('collProgressStats("Spassky", 2, { games: { [playedKeyOf("Spassky", "1")]: {}, [playedKeyOf("Spassky", "2")]: {}, [playedKeyOf("Spassky", "3")]: {} } }, {}).done') === 2,
+    'done is capped at the collection total');
+}
+
 console.log('version stamp');
 ok(typeof run('SOLCHESS_VERSION') === 'string' && /^v\d/.test(run('SOLCHESS_VERSION')), 'SOLCHESS_VERSION defined: ' + run('SOLCHESS_VERSION'));
 ok(html.includes('id="verLine"'), 'version line present on page');

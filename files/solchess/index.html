@@ -63,6 +63,18 @@
     padding: 2px 9px; white-space: nowrap;
   }
   .card .c-count[hidden] { display: none; }
+  /* v2.32: collections progress bar + played report on each collection card */
+  .card .c-prog { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; }
+  .card .c-prog[hidden] { display: none; }
+  .card .c-bar {
+    height: 5px; border-radius: 999px; background: #191510;
+    border: 1px solid #2e2e2e; overflow: hidden;
+  }
+  .card .c-bar > span {
+    display: block; height: 100%; width: 0; background: #7bb36a;
+    border-radius: 999px; transition: width 0.15s;
+  }
+  .card .c-prog-text { color: #8f8f8f; font-size: 0.74rem; }
   /* Spec 023: link card to the Lichess PGN Study Grader + section divider */
   a.grader-link { text-decoration: none; color: inherit; border-color: #4a3a2e; }
   a.grader-link .c-title { color: #e0ccc4; }
@@ -4276,12 +4288,16 @@ class Chess {
   <section class="view" id="view-collections">
     <h1>Solitaire Chess</h1>
     <div id="sessionBar"></div>
-    <a class="card grader-link" href="/collator/">
-      <div class="c-title">Lichess Collator</div>
-      <div class="c-meta">Merge handwritten notes into a Lichess PGN via Gemini OCR</div>
+    <a class="card grader-link" href="/importer/">
+      <div class="c-title">Lichess Importer</div>
+      <div class="c-meta">Paste an annotated PGN and create or overwrite chapters in a Lichess study</div>
     </a>
     <button class="acc-toggle" id="toolsToggle" type="button" onclick="toggleTools()" aria-expanded="false">More tools &#9662;</button>
     <div class="card-list acc-panel" id="moreTools" hidden>
+      <a class="card grader-link" href="/collator/">
+        <div class="c-title">Lichess Collator</div>
+        <div class="c-meta">Merge handwritten notes into a Lichess PGN via Gemini OCR</div>
+      </a>
       <a class="card grader-link" href="/curator/">
         <div class="c-title">Lichess Curator</div>
         <div class="c-meta">Harvest tagged positions into per-type Lichess collections</div>
@@ -4859,7 +4875,10 @@ class Chess {
 // v2.31 = per-move time exported as `{ [%clk H:MM:SS] }` instead of `%emt`:
 // Lichess only renders `%clk` clock annotations, so the previously exported
 // `%emt` comments were invisible on Lichess.
-const SOLCHESS_VERSION = 'v2.31';
+// v2.32 = landing page: Lichess Importer is the only default visible tool
+// card, Lichess Collator moved into the "More tools" accordion; collection
+// cards gain a played-progress bar + report (played / total, in-progress).
+const SOLCHESS_VERSION = 'v2.32';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -5349,6 +5368,7 @@ function persistProgressForCurrentGame() {
   sync.progressDoc = { ...doc, games, updatedAt: new Date().toISOString() };
   progressPersist();
   syncFlushProgressSoon();
+  refreshCollProgress();
 }
 
 // ── hidden annotations (spec 028) ───────────────────────────────────────────
@@ -5538,6 +5558,7 @@ function syncWatchProgress() {
       if (syncPickNewest(sync.progressDoc || { games: {} }, remote) !== 'remote') return;
       sync.progressDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
       progressPersist();
+      refreshCollProgress();
       syncRender();
     },
     () => { /* permission/network error surfaces via the chip on the next write */ },
@@ -5691,9 +5712,11 @@ async function syncFlushProgress() {
   if (source === 'remote' && doc) {
     sync.progressDoc = { games: doc.games || {}, updatedAt: doc.updatedAt ?? null };
     progressPersist();
+    refreshCollProgress();
   } else if (wrote) {
     sync.progressDoc = { ...sync.progressDoc, updatedAt: new Date().toISOString() };
     progressPersist();
+    refreshCollProgress();
   }
 }
 function syncFlushProgressSoon() {
@@ -5729,6 +5752,7 @@ async function syncDiscardProgress() {
     if (remote) {
       sync.progressDoc = { games: remote.games || {}, updatedAt: remote.updatedAt ?? null };
       progressPersist();
+      refreshCollProgress();
     }
   } catch (e) { sync.error = e; }
   syncRender();
@@ -5854,6 +5878,7 @@ function syncRender() {
 // ── Collection rows ────────────────────────────────────────────────────────
 // Keeps the checkmark + dimming in sync with the (possibly just hydrated) set.
 function applyPlayedMarks() {
+  refreshCollProgress();
   if (!state.rows) return;
   for (const entry of state.rows) {
     const { row, game } = entry;
@@ -6240,6 +6265,50 @@ function updateCountBadge(id) {
   const card = state.collCards.get(id);
   if (!card) return;
   setCountBadge(card.querySelector('.c-count'), state.collCounts.get(id));
+  updateCollProgress(id);
+}
+
+// v2.32: played progress report for one collection. `done` = games with a
+// played mark or finished progress record; `inProgress` = started, unfinished.
+function collProgressStats(id, total, playedDoc, progressDoc) {
+  const prefix = syncSafeKeyPart(id) + '~';
+  const played = playedDoc?.games || {};
+  const prog = progressDoc?.games || {};
+  const done = new Set();
+  for (const k of Object.keys(played)) if (k.startsWith(prefix)) done.add(k);
+  let inProgress = 0;
+  for (const [k, v] of Object.entries(prog)) {
+    if (!k.startsWith(prefix)) continue;
+    if (v?.finished) done.add(k);
+    else if (done.has(k)) continue;
+    else if ((Number(v?.step) || 0) > 0 || (Number(v?.elapsedMs) || 0) > 0) inProgress += 1;
+  }
+  const totalN = (typeof total === 'number' && total >= 0) ? total : null;
+  const doneN = totalN == null ? done.size : Math.min(done.size, totalN);
+  const pct = totalN ? Math.min(100, Math.round((doneN / totalN) * 100)) : 0;
+  return { total: totalN, done: doneN, inProgress, pct };
+}
+
+function updateCollProgress(id) {
+  const card = state.collCards.get(id);
+  if (!card) return;
+  const box = card.querySelector('.c-prog');
+  if (!box) return;
+  const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
+  if (p.total == null) { box.hidden = true; return; }
+  box.hidden = false;
+  const text = `${p.done} / ${p.total} played (${p.pct}%)`
+    + (p.inProgress ? ` \u00b7 ${p.inProgress} in progress` : '');
+  box.title = text;
+  const fill = box.querySelector('.c-bar > span');
+  if (fill) fill.style.width = p.pct + '%';
+  const label = box.querySelector('.c-prog-text');
+  if (label) label.textContent = text;
+}
+
+function refreshCollProgress() {
+  if (!state.collCards) return;
+  for (const id of state.collCards.keys()) updateCollProgress(id);
 }
 
 function setCountBadge(badge, count) {
@@ -6256,9 +6325,10 @@ function collCardEl(c) {
   const card = document.createElement('div');
   card.className = 'card';
   const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
-  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div>`;
+  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div><div class="c-prog" hidden><div class="c-bar"><span></span></div><div class="c-prog-text"></div></div>`;
   setCountBadge(card.querySelector('.c-count'), state.collCounts.get(c.id));
   state.collCards.set(c.id, card);
+  updateCollProgress(c.id);
   card.querySelector('.c-title').textContent = (c.encrypted ? '\ud83d\udd12 ' : '') + c.title;
   card.onclick = () => openCollection(c.id, !!c.encrypted);
   return card;
