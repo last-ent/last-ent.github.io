@@ -89,6 +89,46 @@ ok(run('stepTimeFor({ pi: 2 })') === 4200, 'step time lookup by guessed ply');
 ok(run('stepTimeFor({ pi: 3 })') === null, 'no step time for other plies');
 run('state.steps = []; state.stepTimes = [];');
 
+console.log('GTM configurable opening skip (v2.30)');
+{
+  ok(run('state.skipMoves') === 6, 'default skip = 6 full moves');
+  ok(run('startMoveOf()') === 7, 'default guessing starts at move 7');
+  const mk = (n) => {
+    const plies = [];
+    for (let m = 1; m <= n; m++) {
+      plies.push({ n: m, turn: 'w', san: 'w' + m, pi: plies.length });
+      plies.push({ n: m, turn: 'b', san: 'b' + m, pi: plies.length });
+    }
+    return plies;
+  };
+  run(`globalThis.__mkp = buildPairs(${JSON.stringify(mk(15))});`);
+  ok(run('buildSteps(__mkp, "white", 7).steps.length') === 9, 'startMove 7 → white steps 7..15');
+  ok(run('buildSteps(__mkp, "white", 13).steps[0].answer.n') === 13,
+    'startMove 13 → first white answer move 13');
+  ok(run('buildSteps(__mkp, "black", 13).steps[0].answer.turn') === 'b' &&
+     run('buildSteps(__mkp, "black", 13).steps[0].answer.n') === 13,
+    'startMove 13 → first black answer 13...');
+  ok(run('visibleMoveRows(__mkp, "white", 7, 0).length') === 6,
+    'pre-modal white skip 6 → 6 rows (moves 1..6)');
+  ok(run('visibleMoveRows(__mkp, "black", 7, 0).length') === 7,
+    'pre-modal black skip 6 → 7 rows (1..6 + White 7)');
+  ok(run('visibleMoveRows(__mkp, "white", 13, 0).length') === 12,
+    'pre-modal white skip 12 → 12 rows (moves 1..12)');
+  ok(run('visibleMoveRows(__mkp, "white", 13, 0).slice(-1)[0].pair.n') === 12,
+    'white skip 12 ends on move 12');
+  ok(run('(() => { const r = visibleMoveRows(__mkp, "black", 13, 0); const x = r[r.length - 1]; return r.length === 13 && x.pair.n === 13 && x.showW && !x.showB; })()'),
+    'pre-modal black skip 12 → 13 rows ending on White move 13 only');
+  ok(run('visibleMoveRows(__mkp, "white", 1, 0).length') === 0,
+    'skip 0 → no pre-modal rows');
+  ok(run('setSkipMoves(12)') === true && run('state.skipMoves') === 12 &&
+     run('startMoveOf()') === 13,
+    'setSkipMoves(12) → persisted state, guessing starts at move 13');
+  ok(run('setSkipMoves(-1)') === false && run('state.skipMoves') === 12,
+    'negative skip rejected');
+  run('setSkipMoves(6);');
+  ok(run('startMoveOf()') === 7, 'reset skip to default 6');
+}
+
 console.log('GTM mainline parser regression');
 run(`globalThis.__g = parsePgn(${JSON.stringify(PGN1)});`);
 ok(run('__g.plies.length') === 5, 'GTM parse skips variations (5 mainline plies)');
