@@ -63,16 +63,21 @@
     padding: 2px 9px; white-space: nowrap;
   }
   .card .c-count[hidden] { display: none; }
-  /* v2.32: collections progress bar + played report on each collection card */
+  /* v2.33: collections progress bar + percentage + played report per card */
   .card .c-prog { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; }
   .card .c-prog[hidden] { display: none; }
+  .card .c-prog-row { display: flex; align-items: center; gap: 8px; }
   .card .c-bar {
-    height: 5px; border-radius: 999px; background: #191510;
+    flex: 1 1 auto; height: 8px; border-radius: 999px; background: #191510;
     border: 1px solid #2e2e2e; overflow: hidden;
   }
   .card .c-bar > span {
     display: block; height: 100%; width: 0; background: #7bb36a;
     border-radius: 999px; transition: width 0.15s;
+  }
+  .card .c-pct {
+    flex: 0 0 auto; min-width: 3ch; text-align: right;
+    color: #a0d78a; font-size: 0.78rem; font-weight: 600;
   }
   .card .c-prog-text { color: #8f8f8f; font-size: 0.74rem; }
   /* Spec 023: link card to the Lichess PGN Study Grader + section divider */
@@ -4878,7 +4883,9 @@ class Chess {
 // v2.32 = landing page: Lichess Importer is the only default visible tool
 // card, Lichess Collator moved into the "More tools" accordion; collection
 // cards gain a played-progress bar + report (played / total, in-progress).
-const SOLCHESS_VERSION = 'v2.32';
+// v2.33 = collection cards: prominent progress bar + right-aligned percentage
+// with a played-count detail line (no in-progress count).
+const SOLCHESS_VERSION = 'v2.33';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -6297,11 +6304,12 @@ function updateCollProgress(id) {
   const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
   if (p.total == null) { box.hidden = true; return; }
   box.hidden = false;
-  const text = `${p.done} / ${p.total} played (${p.pct}%)`
-    + (p.inProgress ? ` \u00b7 ${p.inProgress} in progress` : '');
-  box.title = text;
+  const text = `${p.done} / ${p.total} played`;
+  box.title = `${text} (${p.pct}%)`;
   const fill = box.querySelector('.c-bar > span');
   if (fill) fill.style.width = p.pct + '%';
+  const pctEl = box.querySelector('.c-pct');
+  if (pctEl) pctEl.textContent = p.pct + '%';
   const label = box.querySelector('.c-prog-text');
   if (label) label.textContent = text;
 }
@@ -6325,7 +6333,7 @@ function collCardEl(c) {
   const card = document.createElement('div');
   card.className = 'card';
   const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
-  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div><div class="c-prog" hidden><div class="c-bar"><span></span></div><div class="c-prog-text"></div></div>`;
+  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div><div class="c-prog" hidden><div class="c-prog-row"><div class="c-bar"><span></span></div><span class="c-pct"></span></div><div class="c-prog-text"></div></div>`;
   setCountBadge(card.querySelector('.c-count'), state.collCounts.get(c.id));
   state.collCards.set(c.id, card);
   updateCollProgress(c.id);
