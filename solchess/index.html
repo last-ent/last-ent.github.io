@@ -4856,7 +4856,10 @@ class Chess {
 // localStorage) + a start-of-game pre-modal listing the skipped moves (moves
 // 1..N for both sides — plus White's N+1 ply as Black, matching the reveal rule)
 // that dismisses on tap back to button mode (clock paused while open).
-const SOLCHESS_VERSION = 'v2.30';
+// v2.31 = per-move time exported as `{ [%clk H:MM:SS] }` instead of `%emt`:
+// Lichess only renders `%clk` clock annotations, so the previously exported
+// `%emt` comments were invisible on Lichess.
+const SOLCHESS_VERSION = 'v2.31';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -7358,8 +7361,8 @@ function addAnalysisTimeComment(pgn, ms) {
   }
   return note + '\n' + pgn.replace(/^\s+/, '');
 }
-// Standard PGN clock format for the per-move `[%emt]` (elapsed move time)
-// tag: H:MM:SS, e.g. 0:00:07.
+// Standard PGN clock format for the per-move `[%clk]` (elapsed move time)
+// tag: H:MM:SS, e.g. 0:00:07. Lichess renders `%clk` (not `%emt`) next to moves.
 function fmtPgnTime(ms) {
   const total = Math.max(0, Math.round((ms || 0) / 1000));
   const h = Math.floor(total / 3600);
@@ -7386,10 +7389,10 @@ function annotatedPgnFor(game, userAnns, analysisMs, moveTimes) {
   for (let i = positions.length - 1; i >= 0; i--) {
     const p = positions[i];
     let txt = annSpliceText(userAnns[i]);
-    // Per-move elapsed time as a standard PGN comment tag right after the
-    // move (`[%emt H:MM:SS]`), alongside any quality/eval NAGs.
+    // Per-move elapsed time as a standard PGN clock comment right after the
+    // move (`[%clk H:MM:SS]`, Lichess-rendered), alongside any quality/eval NAGs.
     if (moveTimes && typeof moveTimes[i] === 'number' && moveTimes[i] >= 0) {
-      txt += ` { [%emt ${fmtPgnTime(moveTimes[i])}] }`;
+      txt += ` { [%clk ${fmtPgnTime(moveTimes[i])}] }`;
     }
     if (!txt) continue;
     out = out.slice(0, p.end) + txt + out.slice(p.end);
