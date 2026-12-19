@@ -307,6 +307,16 @@ console.log('annotation export is Lichess-safe');
   ok(run('__axp.plies.length') === 5, 'spliced export keeps every ply');
 }
 
+console.log('per-move time export uses Lichess %clk (v2.31)');
+{
+  run(`globalThis.__ap2 = parsePgn(${JSON.stringify(PGN1)});`);
+  run(`globalThis.__at = annotatedPgnFor({ ...__ap2, raw: ${JSON.stringify(PGN1)} }, {}, 65000, { 2: 4200 });`);
+  const at = run('__at');
+  ok(at.includes('2. Nf3 { [%clk 0:00:04] }'), 'per-move time emitted as [%clk]: ' + at.split('\n').pop());
+  ok(!/%emt/.test(at), 'no %emt tags emitted');
+  ok(at.includes('{ Analysis time: 1:05 }'), 'analysis time comment intact');
+}
+
 console.log('version stamp');
 ok(typeof run('SOLCHESS_VERSION') === 'string' && /^v\d/.test(run('SOLCHESS_VERSION')), 'SOLCHESS_VERSION defined: ' + run('SOLCHESS_VERSION'));
 ok(html.includes('id="verLine"'), 'version line present on page');
