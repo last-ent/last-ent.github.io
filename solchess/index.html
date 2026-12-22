@@ -4888,7 +4888,10 @@ class Chess {
 // cards gain a played-progress bar + report (played / total, in-progress).
 // v2.33 = collection cards: prominent progress bar + right-aligned percentage
 // with a played-count detail line (no in-progress count).
-const SOLCHESS_VERSION = 'v2.35';
+// v2.36 = collection game list: next up (first unplayed) pinned, then the
+// remaining unplayed games in order, then a second divider and the played
+// games (done) at the bottom.
+const SOLCHESS_VERSION = 'v2.36';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -4964,6 +4967,7 @@ const state = {
   rows: [],                   // buildGamesList row cache for live filtering
   headers: [],                // group-header cache ({el, key})
   nextDivider: null,          // v2.34: divider under the pinned "Next up" game
+  doneDivider: null,          // v2.36: divider above the played/done games
   singleEvent: '',            // single-tournament label for the games-view meta
   pendingGame: null,          // {title, raw} awaiting side pick
   pendingEnc: null,           // encrypted collection id awaiting password unlock
@@ -6556,11 +6560,29 @@ function renderGames(games) {
 // live over the cached rows so typing stays instant even for 2231 games.
 // v2.34: the first unplayed game in the current order is pinned to the top
 // with a "Next up" badge, followed by a divider and the rest in normal order.
+// v2.36: the rest splits into two bands — remaining unplayed games, then a
+// divider, then the played/done games (each band keeps the current order).
 function nextAvailableIdx(orderedGames, collectionName) {
   for (let i = 0; i < orderedGames.length; i++) {
     if (!isPlayedKey(playedKeyOf(collectionName, orderedGames[i].idx))) return i;
   }
   return -1;
+}
+function splitPlayedUnplayed(orderedGames, collectionName) {
+  let nextIdx = -1;
+  const unplayed = [];
+  const played = [];
+  for (let i = 0; i < orderedGames.length; i++) {
+    const g = orderedGames[i];
+    if (isPlayedKey(playedKeyOf(collectionName, g.idx))) {
+      played.push(g);
+    } else if (nextIdx < 0) {
+      nextIdx = i;
+    } else {
+      unplayed.push(g);
+    }
+  }
+  return { nextIdx, unplayed, played };
 }
 function buildGamesList() {
   const list = el('gameList');
@@ -6572,6 +6594,7 @@ function buildGamesList() {
   state.rows = [];
   state.headers = [];
   state.nextDivider = null;
+  state.doneDivider = null;
   const appendGame = (g, pinned) => {
     if (multi && g.tournamentKey !== lastKey) {
       lastKey = g.tournamentKey;
@@ -6587,16 +6610,26 @@ function buildGamesList() {
     list.appendChild(row);
     state.rows.push({ row, game: g });
   };
-  const nextIdx = ordered.length > 1 ? nextAvailableIdx(ordered, state.currentCollectionName) : -1;
-  if (nextIdx >= 0) {
-    appendGame(ordered[nextIdx], true);
+  const appendDivider = (cls) => {
     const div = document.createElement('hr');
-    div.className = 'next-divider';
+    div.className = cls;
     list.appendChild(div);
-    state.nextDivider = div;
-    lastKey = null;   // the rest re-emits its own group headers in order
-    for (let i = 0; i < ordered.length; i++) {
-      if (i !== nextIdx) appendGame(ordered[i], false);
+    return div;
+  };
+  const split = ordered.length > 1
+    ? splitPlayedUnplayed(ordered, state.currentCollectionName)
+    : { nextIdx: -1, unplayed: [], played: [] };
+  if (split.nextIdx >= 0) {
+    appendGame(ordered[split.nextIdx], true);
+    if (split.unplayed.length) {
+      state.nextDivider = appendDivider('next-divider');
+      lastKey = null;   // the rest re-emits its own group headers in order
+      for (const g of split.unplayed) appendGame(g, false);
+    }
+    if (split.played.length) {
+      state.doneDivider = appendDivider('next-divider done-divider');
+      lastKey = null;
+      for (const g of split.played) appendGame(g, false);
     }
   } else {
     for (const g of ordered) appendGame(g, false);
@@ -6697,6 +6730,7 @@ function applyQuery() {
   const inp = el('gamesSearch');
   state.query = inp ? inp.value : '';
   if (state.nextDivider) state.nextDivider.hidden = !!state.query;
+  if (state.doneDivider) state.doneDivider.hidden = !!state.query;
   let shown = 0;
   const visByKey = new Map();
   for (const { row, game } of state.rows) {
