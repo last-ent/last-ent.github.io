@@ -370,6 +370,47 @@ console.log('collection progress stats (v2.33)');
     'done is capped at the collection total');
 }
 
+console.log('collection ordering: finished sink, next in line top (v2.35)');
+{
+  run(`
+    state.collections = [
+      { id: 'Done', title: 'Done' },
+      { id: 'Next', title: 'Next' },
+      { id: 'Later', title: 'Later' },
+      { id: 'Enc', title: 'Enc', encrypted: true },
+    ];
+    state.collCounts = new Map([['Done', 2], ['Next', 3], ['Later', 2]]);
+    sync.playedDoc = { games: {
+      [playedKeyOf('Done', '1')]: { completedAt: 'x' },
+      [playedKeyOf('Done', '2')]: { completedAt: 'x' },
+      [playedKeyOf('Later', '1')]: { completedAt: 'x' },
+    } };
+    sync.progressDoc = { games: {} };
+  `);
+  ok(run('collIsFinished("Done")') === true, '2/2 played → finished');
+  ok(run('collIsFinished("Next")') === false, '0/3 played → not finished');
+  ok(run('collIsFinished("Enc")') === false, 'unknown total → not finished');
+  ok(run('orderCollections(state.collections).map(c => c.id).join(",")') === 'Next,Later,Enc,Done',
+    'finished sinks to the bottom, unfinished keep manifest order (next in line first)');
+  run('sync.playedDoc = { games: { [playedKeyOf("Done", "1")]: {}, [playedKeyOf("Done", "2")]: {}, [playedKeyOf("Next", "1")]: {}, [playedKeyOf("Next", "2")]: {}, [playedKeyOf("Next", "3")]: {} } };');
+  ok(run('orderCollections(state.collections).map(c => c.id).join(",")') === 'Later,Enc,Done,Next',
+    'newly finished collection sinks behind untouched ones');
+  run('sync.playedDoc = null; sync.progressDoc = null; state.collCounts = new Map(); state.collections = null;');
+}
+
+console.log('round-number ordering');
+{
+  const gs = [18, 4, 2, 3, 12, 14].map((r, i) => ({
+    event: 'New York', year: '1924', roundNum: r, tournamentKey: 'ny\u00001924', idx: i + 1,
+  }));
+  run(`globalThis.__rg = ${JSON.stringify(gs)};`);
+  ok(run('orderGames(__rg).map(g => g.roundNum).join(",")') === '2,3,4,12,14,18',
+    'round mode sorts games by round number regardless of file order');
+  run(`globalThis.__rg2 = ${JSON.stringify([...gs, { event: 'New York', year: '1924', roundNum: null, tournamentKey: 'ny\u00001924', idx: 7 }])};`);
+  ok(run('orderGames(__rg2).map(g => g.roundNum == null ? "?" : g.roundNum).join(",")') === '2,3,4,12,14,18,?',
+    'round "?" games sort last');
+}
+
 console.log('version stamp');
 ok(typeof run('SOLCHESS_VERSION') === 'string' && /^v\d/.test(run('SOLCHESS_VERSION')), 'SOLCHESS_VERSION defined: ' + run('SOLCHESS_VERSION'));
 ok(html.includes('id="verLine"'), 'version line present on page');

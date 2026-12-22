@@ -4888,7 +4888,7 @@ class Chess {
 // cards gain a played-progress bar + report (played / total, in-progress).
 // v2.33 = collection cards: prominent progress bar + right-aligned percentage
 // with a played-count detail line (no in-progress count).
-const SOLCHESS_VERSION = 'v2.34';
+const SOLCHESS_VERSION = 'v2.35';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -6177,13 +6177,8 @@ function listFromListing(html) {
     seen.add(id);
     out.push({ id, title: id, encrypted: isEnc });
   }
-  // preferred order: pinned first; anything unlisted keeps listing order
-  const PREFERRED = ['St. Petersburg 1914: 10 Clashes'];
-  out.sort((a, b) => {
-    const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
-    if (pa >= 0 && pb >= 0) return pa - pb;
-    return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
-  });
+  // Order (finished to bottom, next in line on top) is derived at render time
+  // from progress by orderCollections() — no hardcoded pin or manifest sort.
   return out;
 }
 
@@ -6226,13 +6221,8 @@ async function loadCollections() {
       if (plain.length || encs.length) {
         names = plain.map((n) => ({ id: String(n), title: String(n) }))
           .concat(encs.map(String).map((id) => ({ id, title: id, encrypted: true })));
-        // pinned first; keep manifest order for the rest
-        const PREFERRED = ['St. Petersburg 1914: 10 Clashes'];
-        names.sort((a, b) => {
-          const pa = PREFERRED.indexOf(a.id), pb = PREFERRED.indexOf(b.id);
-          if (pa >= 0 && pb >= 0) return pa - pb;
-          return (pa >= 0 ? -1 : 0) - (pb >= 0 ? -1 : 0);
-        });
+        // Order (finished to bottom, next in line on top) is derived at render
+        // time from progress by orderCollections() — no hardcoded pin.
       }
     }
   } catch { /* no manifest */ }
@@ -6271,6 +6261,8 @@ async function loadCollectionCounts() {
       updateCountBadge(c.id);
     } catch { /* leave the badge hidden on a failed prefetch */ }
   }));
+  // Counts just became known — re-derive the order so a 100% collection sinks.
+  renderCollections();
 }
 
 function updateCountBadge(id) {
@@ -6299,6 +6291,27 @@ function collProgressStats(id, total, playedDoc, progressDoc) {
   const doneN = totalN == null ? done.size : Math.min(done.size, totalN);
   const pct = totalN ? Math.min(100, Math.round((doneN / totalN) * 100)) : 0;
   return { total: totalN, done: doneN, inProgress, pct };
+}
+
+// v2.35: a collection is finished when its played progress reaches 100%.
+function collIsFinished(id) {
+  const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
+  return p.total > 0 && p.done >= p.total;
+}
+
+// v2.35: collection list order — finished collections sink to the bottom,
+// unfinished keep manifest order so the next in line sits on top. Derived
+// from the synced played/progress docs (localStorage + Firebase), so a
+// finished collection stays buried across devices and reloads.
+function orderCollections(colls) {
+  return colls
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => {
+      const fa = collIsFinished(a.c.id) ? 1 : 0;
+      const fb = collIsFinished(b.c.id) ? 1 : 0;
+      return (fa - fb) || (a.i - b.i);
+    })
+    .map((x) => x.c);
 }
 
 function updateCollProgress(id) {
@@ -6382,11 +6395,11 @@ function renderCollections() {
   }
   el('collEmpty').hidden = true;
   el('collError').hidden = true;
-  // v2.27: the preferred collection (pinned first by loadCollections; or the
-  // first listed when it is absent) stays visible — the rest collapse behind
-  // the collection accordion toggle.
-  list.appendChild(collCardEl(names[0]));
-  const rest = names.slice(1);
+  // v2.35: finished collections sink to the bottom; the first unfinished one
+  // (next in line) stays expanded — the rest collapse behind the accordion.
+  const ordered = orderCollections(names);
+  list.appendChild(collCardEl(ordered[0]));
+  const rest = ordered.slice(1);
   if (!rest.length) return;
   const btn = document.createElement('button');
   btn.type = 'button';
