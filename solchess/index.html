@@ -80,6 +80,16 @@
     color: #a0d78a; font-size: 0.78rem; font-weight: 600;
   }
   .card .c-prog-text { color: #8f8f8f; font-size: 0.74rem; }
+  /* v2.40: collection status chip (skipped / finished) + status control */
+  .card .c-status {
+    flex: 0 0 auto; margin-top: 1px; font-size: 0.72rem; font-weight: 600;
+    border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+    border: 1px solid #4a4436; background: #2b2820; color: #d8c08a;
+  }
+  .card .c-status[data-status="finished"] { border-color: #3d5a3d; background: #1f2b1f; color: #a0d78a; }
+  .card .c-status[hidden] { display: none; }
+  .mini-toggle[data-status="skipped"] { color: #d8c08a; border-color: #4a4436; }
+  .mini-toggle[data-status="finished"] { color: #a0d78a; border-color: #3d5a3d; }
   /* Spec 023: link card to the Lichess PGN Study Grader + section divider */
   a.grader-link { text-decoration: none; color: inherit; border-color: #4a3a2e; }
   a.grader-link .c-title { color: #e0ccc4; }
@@ -4368,6 +4378,7 @@ class Chess {
       <button class="tool-btn" id="lichessBtn" onclick="openExport()" aria-label="Export to Lichess" title="Export to Lichess">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
       </button>
+      <button class="mini-toggle" id="collStatusBtn" onclick="openCollStatusModal()" title="Collection status" hidden></button>
       <button class="mini-toggle" id="orderToggle" onclick="toggleOrder()"></button>
     </div>
     <div class="games-tools">
@@ -4683,6 +4694,18 @@ class Chess {
   </form>
 </div>
 
+<!-- COLLECTION STATUS (v2.40): mark the open collection active / skipped / finished -->
+<div class="pos-overlay" id="collStatusModal" hidden onclick="if(event.target===this) closeCollStatusModal()">
+  <div class="pos-caption">Collection status</div>
+  <div class="side-title" id="collStatusTitle"></div>
+  <div class="side-actions">
+    <button type="button" class="side-btn black" id="collStatusActiveBtn" onclick="markCurrentCollection('active')">Play through</button>
+    <button type="button" class="side-btn black" id="collStatusSkippedBtn" onclick="markCurrentCollection('skipped')">Skip</button>
+    <button type="button" class="side-btn black" id="collStatusFinishedBtn" onclick="markCurrentCollection('finished')">Finished</button>
+  </div>
+  <div class="pos-hint">tap outside to cancel</div>
+</div>
+
 <!-- SKIPPED OPENING MOVES (v2.30): fresh-start pre-modal listing the given
      moves 1..N for both sides (plus White's N+1 ply when playing Black).
      Static list — tap anywhere to collapse and return to button mode. -->
@@ -4909,7 +4932,11 @@ class Chess {
 // before the displayed move pair (or the game's final plies).
 // v2.39 = that recent line uses pair notation (`10... Nf6` / `11. Nc3, Be7`,
 // two plies max) instead of repeating the move number on every ply.
-const SOLCHESS_VERSION = 'v2.39';
+// v2.40 = collection status: mark a collection skipped or finished from its
+// games view (or play through as before); status syncs to Firebase RTDB
+// across devices. The 7 pre-existing collections default to skipped, the 4
+// new Spassky collections start active (next up: 1953 Bucharest).
+const SOLCHESS_VERSION = 'v2.40';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -5257,11 +5284,26 @@ const SYNC_PLAYED = 'played-games';
 const SYNC_LICHESS = 'lichess-auth';
 const SYNC_ANNOTATIONS = 'annotations';
 const SYNC_PROGRESS = 'progress';
+const SYNC_COLLSTATUS = 'collection-status';
 const LS_PLAYED = 'solchess.played';
 const LS_ANNOTATIONS = 'solchess.annotations';
 const LS_PROGRESS = 'solchess.progress';
+const LS_COLLSTATUS = 'solchess.collStatus';
 const LS_ANN_HIDE = 'solchess.annHidden';
 const LS_SYNC = 'solchess.session';
+// v2.40: these collections start 'skipped' for every user until overridden by
+// the user's own collection-status metadata (Firebase + localStorage). Every
+// other collection starts 'active' (normal play-through queue).
+const DEFAULT_SKIPPED_COLLECTIONS = [
+  'St. Petersburg 1914: 10 Clashes',
+  'New York 1924 (Curated)',
+  'Nottingham 1936 (Curated)',
+  'World Championship 1908',
+  'New York 1927 Alekhine Capablanca Nimzowitsch',
+  'Stein',
+  'Spassky',
+];
+const COLL_STATUSES = ['active', 'skipped', 'finished'];
 const SYNC_LABEL = { off: 'Sync off', 'local-only': 'Local only', syncing: 'Syncing…', pending: 'Pending', failed: 'Sync failed', synced: 'Synced' };
 
 const sync = {
@@ -5273,6 +5315,7 @@ const sync = {
   playedDoc: null,
   annotationsDoc: null,
   progressDoc: null,
+  collStatusDoc: null,
 };
 
 function syncTsMillis(v) {
@@ -5427,6 +5470,69 @@ function persistProgressForCurrentGame() {
   refreshCollProgress();
 }
 
+// ── collection status (v2.40) ───────────────────────────────────────────────
+// Per-user collection status: 'active' (play through), 'skipped', or
+// 'finished'. Stored as { collections: { "<safeKey(id)>": status }, updatedAt }
+// and synced under users/{uid}/collection-status (whole-doc newest-wins, like
+// played/progress). Collections in DEFAULT_SKIPPED_COLLECTIONS start 'skipped'
+// until the user overrides them; every other collection starts 'active'.
+function collStatusLocal() {
+  if (!sync.collStatusDoc) {
+    try { sync.collStatusDoc = JSON.parse(localStorage.getItem(LS_COLLSTATUS) || 'null') || { collections: {} }; }
+    catch { sync.collStatusDoc = { collections: {} }; }
+    if (!sync.collStatusDoc.collections) sync.collStatusDoc.collections = {};
+  }
+  return sync.collStatusDoc;
+}
+function collStatusPersist() {
+  try { localStorage.setItem(LS_COLLSTATUS, JSON.stringify(sync.collStatusDoc)); } catch { /* private mode */ }
+}
+function explicitCollStatus(id) {
+  const v = collStatusLocal().collections[syncSafeKeyPart(id)];
+  return COLL_STATUSES.includes(v) ? v : null;
+}
+function effectiveCollStatus(id) {
+  return explicitCollStatus(id) || (DEFAULT_SKIPPED_COLLECTIONS.includes(id) ? 'skipped' : 'active');
+}
+function collStatusLabel(status) {
+  return status === 'skipped' ? 'Skipped' : status === 'finished' ? 'Finished' : 'Playing';
+}
+function setCollStatus(id, status) {
+  if (!id || !COLL_STATUSES.includes(status)) return;
+  const doc = collStatusLocal();
+  const collections = { ...doc.collections, [syncSafeKeyPart(id)]: status };
+  sync.collStatusDoc = { ...doc, collections, updatedAt: new Date().toISOString() };
+  collStatusPersist();
+  syncFlushCollStatusSoon();
+  updateCollStatusUi();
+  if (state.collections) renderCollections();
+  syncRender();
+}
+function openCollStatusModal() {
+  const id = state.currentCollectionName;
+  if (!id) return;
+  const st = effectiveCollStatus(id);
+  el('collStatusTitle').textContent = id;
+  for (const [btnId, key] of [
+    ['collStatusActiveBtn', 'active'],
+    ['collStatusSkippedBtn', 'skipped'],
+    ['collStatusFinishedBtn', 'finished'],
+  ]) {
+    const b = el(btnId);
+    if (!b) continue;
+    b.classList.toggle('white', st === key);
+    b.classList.toggle('black', st !== key);
+  }
+  el('collStatusModal').hidden = false;
+}
+function closeCollStatusModal() { el('collStatusModal').hidden = true; }
+function markCurrentCollection(status) {
+  const id = state.currentCollectionName;
+  if (!id) return;
+  setCollStatus(id, status);
+  closeCollStatusModal();
+}
+
 // ── hidden annotations (spec 028) ───────────────────────────────────────────
 // Device-local viewing preference: hide a game's marks without deleting them.
 function annHiddenSet() {
@@ -5544,15 +5650,19 @@ function syncOnUserChange() {
     syncWatchAnnotations();
     syncFlushProgress();     // spec 028: resume positions
     syncWatchProgress();
+    syncFlushCollStatus();   // v2.40: collection skipped/finished status
+    syncWatchCollStatus();
     syncPullLichessToken();
   } else {
     sync.pending = {};
     syncStatePersist();
     clearTimeout(sync._annTimer);
     clearTimeout(sync._progTimer);
+    clearTimeout(sync._collStatusTimer);
     if (sync._playedOff) { sync._playedOff(); sync._playedOff = null; }
     if (sync._annOff) { sync._annOff(); sync._annOff = null; }
     if (sync._progOff) { sync._progOff(); sync._progOff = null; }
+    if (sync._collStatusOff) { sync._collStatusOff(); sync._collStatusOff = null; }
   }
 }
 
@@ -5621,6 +5731,29 @@ function syncWatchProgress() {
   );
 }
 
+// Live collection status (v2.40): another device's newer doc updates the list
+// and the open collection's status control.
+function syncWatchCollStatus() {
+  if (!sync.enabled || !sync.user || !sync.db) return;
+  const { ref, onValue } = sync.libs.database;
+  if (sync._collStatusOff) { sync._collStatusOff(); sync._collStatusOff = null; }
+  sync._collStatusOff = onValue(
+    ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_COLLSTATUS),
+    (snap) => {
+      if (sync.pending[SYNC_COLLSTATUS]) return;    // unsynced local edits win
+      const remote = snap.exists() ? snap.val() : null;
+      if (!remote) return;
+      if (syncPickNewest(sync.collStatusDoc || { collections: {} }, remote) !== 'remote') return;
+      sync.collStatusDoc = { collections: remote.collections || {}, updatedAt: remote.updatedAt ?? null };
+      collStatusPersist();
+      updateCollStatusUi();
+      if (state.collections) renderCollections();
+      syncRender();
+    },
+    () => { /* permission/network error surfaces via the chip on the next write */ },
+  );
+}
+
 async function syncSignIn() {
   if (!sync.enabled) return;
   await syncBoot();
@@ -5655,6 +5788,11 @@ function syncSanitizeRemote(entity, remote, localDoc) {
     const remoteGames = remote.games && Object.keys(remote.games).length;
     const localGames = localDoc?.games && Object.keys(localDoc.games).length;
     if (!remoteGames && localGames) return null;
+  }
+  if (entity === SYNC_COLLSTATUS) {
+    const remoteItems = remote.collections && Object.keys(remote.collections).length;
+    const localItems = localDoc?.collections && Object.keys(localDoc.collections).length;
+    if (!remoteItems && localItems) return null;
   }
   return remote;
 }
@@ -5814,6 +5952,46 @@ async function syncDiscardProgress() {
   syncRender();
 }
 
+// Collection-status flush (v2.40): same newest-wins reconcile as progress; a
+// remote win re-renders the collection list + status control.
+async function syncFlushCollStatus() {
+  if (!sync.enabled || !sync.user) return;
+  const local = collStatusLocal();
+  const { doc, source, wrote, error } = await syncEntity(SYNC_COLLSTATUS, local);
+  if (error) return;
+  if (source === 'remote' && doc) {
+    sync.collStatusDoc = { collections: doc.collections || {}, updatedAt: doc.updatedAt ?? null };
+    collStatusPersist();
+    updateCollStatusUi();
+    if (state.collections) renderCollections();
+  } else if (wrote) {
+    sync.collStatusDoc = { ...sync.collStatusDoc, updatedAt: new Date().toISOString() };
+    collStatusPersist();
+  }
+}
+function syncFlushCollStatusSoon() {
+  clearTimeout(sync._collStatusTimer);
+  sync._collStatusTimer = setTimeout(() => { sync._collStatusTimer = null; syncFlushCollStatus(); }, 600);
+}
+
+async function syncDiscardCollStatus() {
+  delete sync.pending[SYNC_COLLSTATUS];
+  syncStatePersist();
+  if (!sync.enabled || !sync.user || !sync.db) { syncRender(); return; }
+  const { ref, get } = sync.libs.database;
+  try {
+    const snap = await get(ref(sync.db, 'users/' + sync.user.uid + '/' + SYNC_COLLSTATUS));
+    const remote = snap.exists() ? snap.val() : null;
+    if (remote) {
+      sync.collStatusDoc = { collections: remote.collections || {}, updatedAt: remote.updatedAt ?? null };
+      collStatusPersist();
+      updateCollStatusUi();
+      if (state.collections) renderCollections();
+    }
+  } catch (e) { sync.error = e; }
+  syncRender();
+}
+
 // ── Lichess credential mirror ──────────────────────────────────────────────
 // A fresh login always wins (a credential action, not a data merge).
 async function syncPushLichessToken() {
@@ -5898,8 +6076,8 @@ function syncMountUi() {
   google.onclick = () => syncSignIn().catch((e) => { sync.error = e; syncRender(); });
   out.onclick = () => syncSignOut();
   unlink.onclick = () => syncDisconnectLichess();
-  syncBtn.onclick = () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); };
-  discard.onclick = async () => { await syncDiscardPlayed(); await syncDiscardAnnotations(); await syncDiscardProgress(); };
+  syncBtn.onclick = () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); syncFlushCollStatus(); };
+  discard.onclick = async () => { await syncDiscardPlayed(); await syncDiscardAnnotations(); await syncDiscardProgress(); await syncDiscardCollStatus(); };
 
   sync.ui = { bar, chip, google, who, out, unlink, syncBtn, discard };
   syncRender();
@@ -5959,7 +6137,8 @@ function syncInit() {
       played: () => playedLocal(),
       annotations: () => annotationsLocal(),
       progress: () => progressLocal(),
-      flush: () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); },
+      collStatus: () => collStatusLocal(),
+      flush: () => { syncFlushPlayed(); syncFlushAnnotations(); syncFlushProgress(); syncFlushCollStatus(); },
       pull: () => syncOnUserChange(),
       error: () => sync.error,
     };
@@ -6338,30 +6517,65 @@ function collProgressStats(id, total, playedDoc, progressDoc) {
   return { total: totalN, done: doneN, inProgress, pct };
 }
 
-// v2.35: a collection is finished when its played progress reaches 100%.
+// v2.35: a collection is finished when its played progress reaches 100% (or
+// the user explicitly marked it finished — v2.40).
 function collIsFinished(id) {
+  if (explicitCollStatus(id) === 'finished') return true;
   const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
   return p.total > 0 && p.done >= p.total;
 }
 
-// v2.35: collection list order — finished collections sink to the bottom,
-// unfinished keep manifest order so the next in line sits on top. Derived
-// from the synced played/progress docs (localStorage + Firebase), so a
-// finished collection stays buried across devices and reloads.
+// v2.40: three bands — active (next to play) → skipped → finished — each
+// preserving manifest order. Explicit collection-status metadata overrides the
+// default-skip list; a 100%-played collection still sinks as finished.
+function collStatusBand(id) {
+  if (collIsFinished(id)) return 2;
+  if (effectiveCollStatus(id) === 'skipped') return 1;
+  return 0;
+}
+
+// v2.35/v2.40: collection list order — finished collections sink to the bottom,
+// skipped sit between active and finished, active keep manifest order so the
+// next in line sits on top. Derived from the synced docs (localStorage +
+// Firebase), so status stays consistent across devices and reloads.
 function orderCollections(colls) {
   return colls
     .map((c, i) => ({ c, i }))
     .sort((a, b) => {
-      const fa = collIsFinished(a.c.id) ? 1 : 0;
-      const fb = collIsFinished(b.c.id) ? 1 : 0;
-      return (fa - fb) || (a.i - b.i);
+      const ba = collStatusBand(a.c.id), bb = collStatusBand(b.c.id);
+      return (ba - bb) || (a.i - b.i);
     })
     .map((x) => x.c);
+}
+
+function updateCollStatus(id) {
+  const card = state.collCards.get(id);
+  if (!card) return;
+  const chip = card.querySelector('.c-status');
+  if (!chip) return;
+  const st = effectiveCollStatus(id);
+  if (st === 'active') { chip.hidden = true; chip.textContent = ''; return; }
+  chip.hidden = false;
+  chip.textContent = collStatusLabel(st);
+  chip.dataset.status = st;
+}
+
+function updateCollStatusUi() {
+  const btn = el('collStatusBtn');
+  if (!btn) return;
+  const id = state.currentCollectionName;
+  if (!id) { btn.hidden = true; return; }
+  const st = effectiveCollStatus(id);
+  btn.hidden = false;
+  btn.textContent = collStatusLabel(st) + ' \u25BE';
+  btn.dataset.status = st;
+  btn.title = 'Collection status: ' + collStatusLabel(st) + ' (tap to change)';
 }
 
 function updateCollProgress(id) {
   const card = state.collCards.get(id);
   if (!card) return;
+  updateCollStatus(id);
   const box = card.querySelector('.c-prog');
   if (!box) return;
   const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
@@ -6396,7 +6610,7 @@ function collCardEl(c) {
   const card = document.createElement('div');
   card.className = 'card';
   const meta = `${c.id.replace(/</g, '&lt;')}.pgn${c.encrypted ? '.enc' : ''}`;
-  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div><div class="c-prog" hidden><div class="c-prog-row"><div class="c-bar"><span></span></div><span class="c-pct"></span></div><div class="c-prog-text"></div></div>`;
+  card.innerHTML = `<div class="c-row"><div class="c-title"></div><span class="c-status" hidden></span><span class="c-count" hidden></span></div><div class="c-meta">${meta}</div><div class="c-prog" hidden><div class="c-prog-row"><div class="c-bar"><span></span></div><span class="c-pct"></span></div><div class="c-prog-text"></div></div>`;
   setCountBadge(card.querySelector('.c-count'), state.collCounts.get(c.id));
   state.collCards.set(c.id, card);
   updateCollProgress(c.id);
@@ -6514,6 +6728,7 @@ function openFromRaw(id, raw) {
   state.exportSel = new Set();   // selection belongs to one collection
   show('view-games');
   el('gamesTitle').textContent = id;
+  updateCollStatusUi();
   const games = splitGames(raw).map((g, i) => {
     const block = normalizeResultText(g);   // ½-½ → 1/2-1/2 before anything reads it
     const meta = enrichGame(block, i + 1);
@@ -9632,7 +9847,7 @@ document.addEventListener('keydown', (e) => {
     for (const [id, fn] of [
       ['commentModal', closeCommentModal], ['engineModal', closeEngineModal],
       ['posModal', closePos], ['sidePrompt', hideSidePrompt], ['pwPrompt', hidePwPrompt],
-      ['exportModal', closeExport],
+      ['collStatusModal', closeCollStatusModal], ['exportModal', closeExport],
     ]) {
       if (!el(id).hidden) { fn(); return; }
     }
