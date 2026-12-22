@@ -212,11 +212,11 @@
   .main-panel.finished { background: #3d5a3d; cursor: default; }
   .main-panel.error { background: #6b3a3a; cursor: default; }
   .recent {
-    align-self: stretch; min-height: 1.1em;
+    align-self: stretch;
     font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
     font-size: 0.72rem; color: rgba(255,255,255,0.45);
     text-align: left; line-height: 1.25;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    white-space: pre-line; overflow-wrap: anywhere;
   }
   .recent[hidden] { display: none; }
   .answer {
@@ -4905,9 +4905,11 @@ class Chess {
 // v2.37 = GTM annotate dock: [Endgame] and [Crit] tag buttons (toggle like
 // glyphs, persist with annotations, show in the move list, export into the
 // move's comment).
-// v2.38 = GTM tap button: small dim left-aligned line showing the last 4
-// plies before the displayed move pair (or the game's final 4 plies).
-const SOLCHESS_VERSION = 'v2.38';
+// v2.38 = GTM tap button: small dim left-aligned line showing recent plies
+// before the displayed move pair (or the game's final plies).
+// v2.39 = that recent line uses pair notation (`10... Nf6` / `11. Nc3, Be7`,
+// two plies max) instead of repeating the move number on every ply.
+const SOLCHESS_VERSION = 'v2.39';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -7165,15 +7167,19 @@ function visibleMoveRows(pairs, side, startMove, k) {
   return rows;
 }
 function shortLabel(p) { return p ? `${p.n}${p.turn === 'w' ? '.' : '...'} ${p.san}` : ''; }
-function plyDisp(p) {
+function plyMoveText(p) {
   if (!p) return '';
-  let s = `${p.n}${p.turn === 'w' ? '. ' : '... '}${p.san}`;
+  let s = p.san;
   if (p.srcQual) s += ' ' + p.srcQual;
   if (p.srcEval) s += (p.srcQual ? ' ' : '') + evalGlyph(p.srcEval);
   if (p.srcUnknown) s += (p.srcQual || p.srcEval ? ' ' : '') + p.srcUnknown;
   const u = state.userAnns[p.pi];
   if (u) s += annDisplayFor(u) ? ' ' + annDisplayFor(u) : '';
   return s;
+}
+function plyDisp(p) {
+  if (!p) return '';
+  return `${p.n}${p.turn === 'w' ? '. ' : '... '}${plyMoveText(p)}`;
 }
 function promptText(i) {
   const a = state.steps[i] && state.steps[i].answer;
@@ -7353,14 +7359,36 @@ function lastPliesBefore(plies, anchorPi, count = 4) {
 }
 function recentPliesForDisplay() {
   const plies = (state.game && state.game.plies) || [];
-  return lastPliesBefore(plies, recentAnchorPi(), 4);
+  return lastPliesBefore(plies, recentAnchorPi(), 2);
+}
+// Pair notation: white+black of one full move share a line (`11. Nc3, Be7`);
+// a leading black ply gets `10... Nf6`; a trailing white ply gets `12. O-O`.
+function recentPairLines(plies) {
+  const out = [];
+  const ps = plies || [];
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i];
+    if (!p) continue;
+    if (p.turn === 'w') {
+      const q = ps[i + 1];
+      if (q && q.turn === 'b' && q.n === p.n) {
+        out.push(`${p.n}. ${plyMoveText(p)}, ${plyMoveText(q)}`);
+        i++;
+      } else {
+        out.push(`${p.n}. ${plyMoveText(p)}`);
+      }
+    } else {
+      out.push(`${p.n}... ${plyMoveText(p)}`);
+    }
+  }
+  return out;
 }
 function renderPlay() {
   const ans = el('answerLine'), opp = el('oppLine'), prompt = el('promptLine'), counter = el('moveCounter');
   const recent = el('recentLine');
   const renderRecent = () => {
     if (!recent) return;
-    const text = recentPliesForDisplay().map((p) => plyDisp(p)).filter(Boolean).join('  ');
+    const text = recentPairLines(recentPliesForDisplay()).join('\n');
     recent.textContent = text;
     recent.hidden = !text;
   };
