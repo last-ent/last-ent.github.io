@@ -408,6 +408,33 @@ console.log('GTM comment tags [Endgame]/[Crit] (v2.37)');
     'both tags keep canonical order before [%clk]');
 }
 
+console.log('GTM button recent 4 plies (v2.38)');
+{
+  const plies = [];
+  for (let n = 1; n <= 8; n++) {
+    plies.push({ pi: plies.length, n, turn: 'w', san: 'w' + n });
+    plies.push({ pi: plies.length, n, turn: 'b', san: 'b' + n });
+  }
+  run(`globalThis.__rp = ${JSON.stringify(plies)};`);
+  ok(run('lastPliesBefore(__rp, 10, 4).map(p => p.pi).join(",")') === '6,7,8,9',
+    'lastPliesBefore returns the 4 plies before the anchor');
+  ok(run('lastPliesBefore(__rp, 2, 4).map(p => p.pi).join(",")') === '0,1',
+    'lastPliesBefore returns fewer near game start');
+  run('state.game = { plies: __rp }; state.side = "white"; state.skipMoves = 6; state.stepIndex = 0; state.finished = false; state.steps = []; state.userAnns = {};');
+  ok(run('recentAnchorPi()') === 10 && run('recentPliesForDisplay().map(p => p.pi).join(",")') === '6,7,8,9',
+    'white step 0: 4 plies before the displayed skipped move pair');
+  run('state.stepIndex = 1; state.steps = [{ answer: __rp[12], after: __rp[13] }];');
+  ok(run('recentAnchorPi()') === 12 && run('recentPliesForDisplay().map(p => p.pi).join(",")') === '8,9,10,11',
+    'after reveal: 4 plies before the displayed answer pair');
+  run('state.side = "black"; state.stepIndex = 0; state.steps = [];');
+  ok(run('recentAnchorPi()') === 12 && run('recentPliesForDisplay().map(p => p.pi).join(",")') === '8,9,10,11',
+    'black step 0: 4 plies before White startMove');
+  run('state.finished = true;');
+  ok(run('recentPliesForDisplay().map(p => p.pi).join(",")') === '12,13,14,15',
+    'finished: final 4 plies');
+  run('state.game = null; state.finished = false; state.stepIndex = 0; state.side = "white"; state.steps = []; state.skipMoves = 6; state.userAnns = {};');
+}
+
 console.log('collection progress stats (v2.33)');
 {
   run(`

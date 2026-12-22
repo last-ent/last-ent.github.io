@@ -211,6 +211,14 @@
   .main-panel:active { transform: scale(0.988); }
   .main-panel.finished { background: #3d5a3d; cursor: default; }
   .main-panel.error { background: #6b3a3a; cursor: default; }
+  .recent {
+    align-self: stretch; min-height: 1.1em;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 0.72rem; color: rgba(255,255,255,0.45);
+    text-align: left; line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .recent[hidden] { display: none; }
   .answer {
     font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
     font-size: 1.3rem; font-weight: 700; color: #e0ccc4; text-align: center;
@@ -4409,6 +4417,7 @@ class Chess {
 
     <!-- 1. big tap target -->
     <div class="main-panel" id="mainPanel" onclick="advanceClick()">
+      <div class="recent" id="recentLine"></div>
       <div class="answer" id="answerLine"></div>
       <div class="opp" id="oppLine"></div>
       <div class="prompt" id="promptLine"></div>
@@ -4896,7 +4905,9 @@ class Chess {
 // v2.37 = GTM annotate dock: [Endgame] and [Crit] tag buttons (toggle like
 // glyphs, persist with annotations, show in the move list, export into the
 // move's comment).
-const SOLCHESS_VERSION = 'v2.37';
+// v2.38 = GTM tap button: small dim left-aligned line showing the last 4
+// plies before the displayed move pair (or the game's final 4 plies).
+const SOLCHESS_VERSION = 'v2.38';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -7315,14 +7326,51 @@ function startGame(g, side, keepAnns = false) {
   }
 }
 
+function recentAnchorPi() {
+  const plies = (state.game && state.game.plies) || [];
+  if (!plies.length) return null;
+  if (state.finished) return plies.length;
+  if (state.stepIndex > 0) {
+    const prev = state.steps && state.steps[state.stepIndex - 1];
+    if (prev && prev.answer) return prev.answer.pi;
+    if (prev && prev.after) return prev.after.pi;
+    return null;
+  }
+  const startMove = startMoveOf();
+  if (state.side === 'black') {
+    const w = plies.find((p) => p.n === startMove && p.turn === 'w');
+    return w ? w.pi : null;
+  }
+  const lw = plies.find((p) => p.n === startMove - 1 && p.turn === 'w');
+  if (lw) return lw.pi;
+  const lb = plies.find((p) => p.n === startMove - 1 && p.turn === 'b');
+  return lb ? lb.pi : null;
+}
+function lastPliesBefore(plies, anchorPi, count = 4) {
+  if (!Array.isArray(plies) || !plies.length || anchorPi == null) return [];
+  const end = Math.max(0, Math.min(plies.length, anchorPi));
+  return plies.slice(Math.max(0, end - count), end);
+}
+function recentPliesForDisplay() {
+  const plies = (state.game && state.game.plies) || [];
+  return lastPliesBefore(plies, recentAnchorPi(), 4);
+}
 function renderPlay() {
   const ans = el('answerLine'), opp = el('oppLine'), prompt = el('promptLine'), counter = el('moveCounter');
+  const recent = el('recentLine');
+  const renderRecent = () => {
+    if (!recent) return;
+    const text = recentPliesForDisplay().map((p) => plyDisp(p)).filter(Boolean).join('  ');
+    recent.textContent = text;
+    recent.hidden = !text;
+  };
   if (state.finished) {
     ans.textContent = '';
     opp.textContent = 'Game finished ' + resultLabel(state.game.result);
     opp.classList.add('finished-msg');
     prompt.textContent = '';
     counter.textContent = 'Complete!';
+    renderRecent();
     return;
   }
   opp.classList.remove('finished-msg');
@@ -7347,6 +7395,7 @@ function renderPlay() {
     prompt.textContent = state.stepIndex < state.totalSteps ? promptText(state.stepIndex) : 'tap to finish';
   }
   counter.textContent = moveCounterText();
+  renderRecent();
   renderMoves();
 }
 
