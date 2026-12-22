@@ -4936,7 +4936,9 @@ class Chess {
 // games view (or play through as before); status syncs to Firebase RTDB
 // across devices. The 7 pre-existing collections default to skipped, the 4
 // new Spassky collections start active (next up: 1953 Bucharest).
-const SOLCHESS_VERSION = 'v2.40';
+// v2.41 = a 100%-played collection shows "Finished", not the default "Skipped"
+// badge (explicit user marks still override).
+const SOLCHESS_VERSION = 'v2.41';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -5492,7 +5494,13 @@ function explicitCollStatus(id) {
   return COLL_STATUSES.includes(v) ? v : null;
 }
 function effectiveCollStatus(id) {
-  return explicitCollStatus(id) || (DEFAULT_SKIPPED_COLLECTIONS.includes(id) ? 'skipped' : 'active');
+  const explicit = explicitCollStatus(id);
+  if (explicit) return explicit;
+  // v2.41: a 100%-played collection is finished even if it is in the default
+  // skip list — finished must win over the default 'skipped' badge.
+  const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
+  if (p.total > 0 && p.done >= p.total) return 'finished';
+  return DEFAULT_SKIPPED_COLLECTIONS.includes(id) ? 'skipped' : 'active';
 }
 function collStatusLabel(status) {
   return status === 'skipped' ? 'Skipped' : status === 'finished' ? 'Finished' : 'Playing';
@@ -6518,19 +6526,19 @@ function collProgressStats(id, total, playedDoc, progressDoc) {
 }
 
 // v2.35: a collection is finished when its played progress reaches 100% (or
-// the user explicitly marked it finished — v2.40).
+// the user explicitly marked it finished — v2.40). Explicit active/skipped
+// marks override the progress-derived status (v2.41).
 function collIsFinished(id) {
-  if (explicitCollStatus(id) === 'finished') return true;
-  const p = collProgressStats(id, state.collCounts.get(id), playedLocal(), progressLocal());
-  return p.total > 0 && p.done >= p.total;
+  return effectiveCollStatus(id) === 'finished';
 }
 
-// v2.40: three bands — active (next to play) → skipped → finished — each
+// v2.40/v2.41: three bands — active (next to play) → skipped → finished — each
 // preserving manifest order. Explicit collection-status metadata overrides the
-// default-skip list; a 100%-played collection still sinks as finished.
+// default-skip list; a 100%-played collection is finished unless overridden.
 function collStatusBand(id) {
-  if (collIsFinished(id)) return 2;
-  if (effectiveCollStatus(id) === 'skipped') return 1;
+  const st = effectiveCollStatus(id);
+  if (st === 'finished') return 2;
+  if (st === 'skipped') return 1;
   return 0;
 }
 
