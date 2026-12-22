@@ -123,6 +123,24 @@ console.log('collection next-available pin (v2.34)');
   run('sync.playedDoc = null;');
 }
 
+console.log('collection played/unplayed bands (v2.36)');
+{
+  run('sync.playedDoc = { games: { [playedKeyOf("Test", "2")]: { completedAt: "x" }, [playedKeyOf("Test", "4")]: {} } };');
+  run('globalThis.__sp = [{ idx: 1 }, { idx: 2 }, { idx: 3 }, { idx: 4 }, { idx: 5 }];');
+  ok(run('(() => { const s = splitPlayedUnplayed(__sp, "Test"); return s.nextIdx === 0 && s.unplayed.map(g => g.idx).join(",") === "3,5" && s.played.map(g => g.idx).join(",") === "2,4"; })()'),
+    'next = first unplayed; unplayed/played bands keep order');
+  ok(run('(() => { const s = splitPlayedUnplayed([{ idx: 3 }, { idx: 1 }, { idx: 2 }], "Test"); return s.nextIdx === 0 && s.unplayed.map(g => g.idx).join(",") === "1" && s.played.map(g => g.idx).join(",") === "2"; })()'),
+    'follows the order passed in within each band');
+  ok(run('(() => { const s = splitPlayedUnplayed([{ idx: 1 }, { idx: 2 }], "Test"); return s.nextIdx === 0 && !s.unplayed.length && s.played.map(g => g.idx).join(",") === "2"; })()'),
+    'single remaining unplayed → next + done only');
+  ok(run('(() => { const s = splitPlayedUnplayed([{ idx: 2 }, { idx: 4 }], "Test"); return s.nextIdx === -1 && !s.unplayed.length && s.played.length === 2; })()'),
+    'all played → no next pin, all done');
+  run('sync.playedDoc = { games: {} };');
+  ok(run('(() => { const s = splitPlayedUnplayed(__sp, "Test"); return s.nextIdx === 0 && s.unplayed.map(g => g.idx).join(",") === "2,3,4,5" && !s.played.length; })()'),
+    'nothing played → next + unplayed only');
+  run('sync.playedDoc = null;');
+}
+
 console.log('GTM configurable opening skip (v2.30)');
 {
   ok(run('state.skipMoves') === 6, 'default skip = 6 full moves');
