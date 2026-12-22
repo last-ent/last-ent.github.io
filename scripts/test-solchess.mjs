@@ -488,6 +488,34 @@ console.log('collection ordering: finished sink, next in line top (v2.35)');
   run('sync.playedDoc = null; sync.progressDoc = null; state.collCounts = new Map(); state.collections = null;');
 }
 
+console.log('collection status: skipped/finished bands (v2.40)');
+{
+  run(`
+    sync.collStatusDoc = { collections: {} };
+    globalThis.__cs = orderCollections([
+      { id: 'Spassky', title: 'Spassky' },
+      { id: 'Spassky: 1953 Bucharest International', title: 'Spassky: 1953 Bucharest International' },
+      { id: 'Spassky: 1955 Gothenburg Interzonal', title: 'Spassky: 1955 Gothenburg Interzonal' },
+      { id: 'Spassky: v. Fischer, 1960 Mar del Plata International', title: 'Spassky: v. Fischer, 1960 Mar del Plata International' },
+      { id: 'Spassky: 1961 29th USSR Championship', title: 'Spassky: 1961 29th USSR Championship' },
+      { id: 'Stein', title: 'Stein' },
+    ]);
+  `);
+  ok(run('effectiveCollStatus("Stein")') === 'skipped', 'existing collections default to skipped');
+  ok(run('effectiveCollStatus("Spassky: 1953 Bucharest International")') === 'active', 'new Spassky collections default to active');
+  ok(run('__cs.map(c => c.id).join(",")') === 'Spassky: 1953 Bucharest International,Spassky: 1955 Gothenburg Interzonal,Spassky: v. Fischer, 1960 Mar del Plata International,Spassky: 1961 29th USSR Championship,Spassky,Stein',
+    'active collections first in manifest order, skipped after');
+  run('setCollStatus("Spassky", "active");');
+  ok(run('effectiveCollStatus("Spassky")') === 'active', 'explicit active overrides default skip');
+  ok(run('orderCollections([{id:"Spassky"},{id:"Spassky: 1953 Bucharest International"}]).map(c=>c.id).join(",")') === 'Spassky,Spassky: 1953 Bucharest International',
+    'restored collection joins the active band');
+  run('setCollStatus("Spassky: 1953 Bucharest International", "finished");');
+  ok(run('collIsFinished("Spassky: 1953 Bucharest International")') === true, 'explicit finished counts as finished');
+  ok(run('orderCollections([{id:"Spassky: 1953 Bucharest International"},{id:"Spassky: 1955 Gothenburg Interzonal"},{id:"Stein"}]).map(c=>c.id).join(",")') === 'Spassky: 1955 Gothenburg Interzonal,Stein,Spassky: 1953 Bucharest International',
+    'finished sinks below active and skipped');
+  run('sync.collStatusDoc = { collections: {} }; state.collections = null; state.collCards = new Map();');
+}
+
 console.log('round-number ordering');
 {
   const gs = [18, 4, 2, 3, 12, 14].map((r, i) => ({
