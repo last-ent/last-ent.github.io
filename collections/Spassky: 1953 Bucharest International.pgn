@@ -32,6 +32,26 @@
 [Event "Bucharest"]
 [Site "Bucharest"]
 [Date "1953.??.??"]
+[Round "9"]
+[White "Spassky, Boris V"]
+[Black "Szabo, Stefan"]
+[Result "1-0"]
+[WhiteElo ""]
+[BlackElo ""]
+[ECO "D31"]
+
+1.d4 d5 2.c4 e6 3.Nc3 c6 4.Nf3 dxc4 5.a4 Bb4 6.e4 b5 7.Qc2 Nf6 8.Bg5 Bxc3+
+9.bxc3 h6 10.Bh4 g5 11.Bg3 a6 12.Be2 Bb7 13.h4 g4 14.Nd2 Nh5 15.Be5 Rg8 16.Rb1 Qe7
+17.Bxc4 Nd7 18.Bg3 Nb6 19.axb5 cxb5 20.Bd3 Nxg3 21.fxg3 Qc7 22.Kf2 Rc8 23.Rhc1 e5
+24.Nb3 Rg6 25.d5 Na4 26.c4 bxc4 27.Bxc4 Qb6+ 28.Ke2 Rf6 29.Rf1 Rxf1 30.Kxf1 Qe3
+31.Na5 Nb6 32.Qb2 Nxc4 33.Nxc4 Rxc4 34.Qxe5+ Kd8 35.Qd6+ Ke8 36.Qe5+ Kd8
+37.Qf6+ Ke8 38.Qh8+ Kd7 39.Rxb7+ Rc7 40.Rxc7+ Kxc7 41.Qe5+ Kb6 42.Qb8+ Ka5
+43.Qc7+ Kb4 44.d6 Qd3+ 45.Kg1 Qxg3 46.Qb6+ Kc3 47.Qc5+ Kb3 48.Qd5+ Kc3 49.Qc5+ Kb3
+50.Qf5 Qe1+ 51.Qf1 Qxh4 52.d7 g3 53.Qd3+ Kb2 54.Qd4+ Kc2 55.d8=Q  1-0
+
+[Event "Bucharest"]
+[Site "Bucharest"]
+[Date "1953.??.??"]
 [Round "14"]
 [White "Boleslavsky, Isaak"]
 [Black "Spassky, Boris V"]
@@ -44,6 +64,22 @@
 9.O-O cxd4 10.cxd4 Nc6 11.Be3 Bg4 12.f3 Na5 13.Rc1 Nxc4 14.Rxc4 Bd7 15.Qb3 Qa5
 16.Rfc1 Rac8 17.Kf2 Rxc4 18.Rxc4 Rc8 19.Rxc8+ Bxc8 20.d5 e6 21.Nf4 exd5 22.Nxd5 Be6
 23.Qxb7 Qxa2+ 24.Kg3 h5 25.h4 Be5+ 26.f4 Qe2 27.Qxa7 Bxd5 28.exd5 Qg4+ 29.Kf2  1/2-1/2
+
+[Event "Bucharest"]
+[Site "Bucharest"]
+[Date "1953.??.??"]
+[Round "18"]
+[White "Szabo, Laszlo"]
+[Black "Spassky, Boris V"]
+[Result "0-1"]
+[WhiteElo ""]
+[BlackElo ""]
+[ECO "E99"]
+
+1.d4 Nf6 2.c4 d6 3.Nf3 g6 4.Nc3 Bg7 5.e4 O-O 6.Be2 e5 7.O-O Nc6 8.d5 Ne7
+9.Ne1 Nd7 10.Be3 f5 11.f3 f4 12.Bf2 g5 13.b4 Rf6 14.Nd3 Rg6 15.c5 Nf6 16.Qb3 Kh8
+17.Rfc1 g4 18.fxg4 Bxg4 19.Bf1 Bf3 20.Qc4 Bxg2 21.Bxg2 f3 22.Ne1 fxg2 23.Nxg2 Bh6
+24.Rc2 Qg8 25.Bg3 Rxg3 26.cxd6 cxd6 27.Qc7 Rg7 28.Qxd6 Ng4 29.Kh1 Rd8  0-1
 
 [Event "Bucharest"]
 [Site "Bucharest"]
