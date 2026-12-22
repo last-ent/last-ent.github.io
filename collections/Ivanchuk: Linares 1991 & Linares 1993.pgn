@@ -1,0 +1,135 @@
+[Event "Linares"]
+[Site "Linares"]
+[Date "1991.??.??"]
+[Round "1"]
+[White "Ivanchuk, Vassily"]
+[Black "Kasparov, Gary"]
+[Result "1-0"]
+[WhiteElo "2695"]
+[BlackElo "2800"]
+[ECO "B51"]
+
+1.e4 c5 2.Nf3 d6 3.Bb5+ Nd7 4.d4 Nf6 5.O-O cxd4 6.Qxd4 a6 7.Bxd7+ Bxd7 8.Bg5 h6
+9.Bxf6 gxf6 10.c4 e6 11.Nc3 Rc8 12.Kh1 h5 13.a4 h4 14.h3 Be7 15.b4 a5 16.b5 Qc7
+17.Nd2 Qc5 18.Qd3 Rg8 19.Rae1 Qg5 20.Rg1 Qf4 21.Ref1 b6 22.Ne2 Qh6 23.c5 Rxc5
+24.Nc4 Kf8 25.Nxb6 Be8 26.f4 f5 27.exf5 Rxf5 28.Rc1 Kg7 29.g4 Rc5 30.Rxc5 dxc5
+31.Nc8 Bf8 32.Qd8 Qg6 33.f5 Qh6 34.g5 Qh5 35.Rg4 exf5 36.Nf4 Qh8 37.Qf6+ Kh7
+38.Rxh4+  1-0
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1991.??.??"]
+[Round "5"]
+[White "Ivanchuk, Vassily"]
+[Black "Karpov, Anatoly"]
+[Result "1-0"]
+[WhiteElo "2695"]
+[BlackElo "2725"]
+[ECO "E54"]
+
+1.d4 Nf6 2.c4 e6 3.Nc3 Bb4 4.e3 O-O 5.Bd3 d5 6.Nf3 c5 7.O-O cxd4 8.exd4 dxc4
+9.Bxc4 b6 10.Bg5 Bb7 11.Rc1 Nc6 12.a3 Be7 13.Qd3 Nd5 14.Bxd5 exd5 15.Bxe7 Nxe7
+16.Rfe1 Rc8 17.h4 h6 18.h5 Rc7 19.Nb5 Rxc1 20.Rxc1 Ba6 21.a4 Bxb5 22.Qxb5 Nf5
+23.g3 Ne7 24.Ne5 Qd6 25.Qa6 Nf5 26.Qd3 Ne7 27.Qf3 a5 28.Kg2 f6 29.Nd3 Rc8
+30.Re1 Rc4 31.Nf4 Rxd4 32.Ng6 Nxg6 33.hxg6 Kf8 34.Qf5 Rc4 35.g4 Qf4  1-0
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1991.??.??"]
+[Round "8"]
+[White "Anand, Viswanathan"]
+[Black "Ivanchuk, Vassily"]
+[Result "0-1"]
+[WhiteElo "2635"]
+[BlackElo "2695"]
+[ECO "B87"]
+
+1.e4 c5 2.Nf3 d6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 a6 6.Bc4 e6 7.O-O Be7 8.Bb3 O-O
+9.f4 b5 10.f5 b4 11.Na4 e5 12.Ne2 Bb7 13.Ng3 Nbd7 14.Qe1 a5 15.c4 Qc7 16.Qe2 Rfc8
+17.Bg5 Nc5 18.Rac1 h6 19.Be3 Ncd7 20.Bf2 Ra6 21.Rc2 Qb8 22.Re1 Qa8 23.Qd3 Ng4
+24.Nf1 Ndf6 25.Nd2 Nxf2 26.Kxf2 Bc6 27.Rcc1 Qa7+ 28.Ke2 Rd8 29.Bd1 d5 30.cxd5 Nxd5
+31.exd5 Rxd5 32.Qb3 Bg5 33.Rc2 Bxd2  0-1
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1991.??.??"]
+[Round "12"]
+[White "Ivanchuk, Vassily"]
+[Black "Gelfand, Boris"]
+[Result "1-0"]
+[WhiteElo "2695"]
+[BlackElo "2700"]
+[ECO "D77"]
+
+1.d4 Nf6 2.c4 g6 3.Nf3 Bg7 4.g3 O-O 5.Bg2 d5 6.O-O dxc4 7.Na3 c3 8.bxc3 c5
+9.e3 Nc6 10.Qe2 Qa5 11.Bb2 Nd5 12.Rac1 b6 13.Nd2 e6 14.Nb3 Qa6 15.c4 Ndb4
+16.Nb5 Qa4 17.Nc3 Qa6 18.a3  1-0
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1993.??.??"]
+[Round "2"]
+[White "Ivanchuk, Vassily"]
+[Black "Kasparov, Gary"]
+[Result "1/2-1/2"]
+[WhiteElo "2710"]
+[BlackElo "2805"]
+[ECO "B85"]
+
+1.e4 c5 2.Nf3 e6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 d6 6.f4 a6 7.Be2 Be7 8.O-O Qc7
+9.Kh1 O-O 10.a4 Nc6 11.Be3 Re8 12.Bf3 Rb8 13.Qd2 Bd7 14.Nb3 b6 15.Qf2 Nb4
+16.Nd4 e5 17.Nf5 Bxf5 18.exf5 e4 19.Nxe4 Qxc2 20.Rfc1 Qxf2 21.Nxf2 d5 22.Bd2 a5
+23.g3 Bc5 24.Bxb4 Bxb4 25.Kg2 h5 26.Rc2 b5  1/2-1/2
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1993.??.??"]
+[Round "5"]
+[White "Karpov, Anatoly"]
+[Black "Ivanchuk, Vassily"]
+[Result "1/2-1/2"]
+[WhiteElo "2725"]
+[BlackElo "2710"]
+[ECO "E17"]
+
+1.d4 Nf6 2.c4 e6 3.Nf3 b6 4.g3 Bb7 5.Bg2 Be7 6.Nc3 O-O 7.d5 Bb4 8.Bd2 Bxc3
+9.Bxc3 exd5 10.Nh4 Ne4 11.cxd5 Nxc3 12.bxc3 d6 13.O-O Nd7 14.e4 Nc5 15.Qd4 Ba6
+16.Rfe1 Qd7 17.f4 f6 18.Nf3 Rae8 19.e5 dxe5 20.fxe5 fxe5 21.Nxe5 Qd6 22.Re3 Bb5
+23.Rae1 Nd7 24.Nc6 Rxe3 25.Rxe3 Nf6 26.g4 Bxc6 27.dxc6 Qxd4 28.cxd4 Re8 29.Ra3 Nxg4
+30.Rxa7 Re1+ 31.Bf1 Rc1 32.Rxc7 Kf8 33.Rc8+ Ke7 34.c7 Kd6 35.Rh8 Kxc7 36.Rxh7 Kd6
+37.Rxg7 Nxh2 38.Kxh2 Rxf1 39.Kg2 Ra1 40.Kf3 Rxa2 41.Ke4 Re2+ 42.Kd3 Re8  1/2-1/2
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1993.??.??"]
+[Round "6"]
+[White "Ivanchuk, Vassily"]
+[Black "Kramnik, Vladimir"]
+[Result "0-1"]
+[WhiteElo "2710"]
+[BlackElo "2685"]
+[ECO "B57"]
+
+1.e4 c5 2.Nf3 Nc6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 d6 6.Bc4 Qb6 7.Nb3 e6 8.Bf4 Ne5
+9.Be2 a6 10.Bg3 h5 11.h3 Qc7 12.f4 Nc4 13.Bxc4 Qxc4 14.Qf3 h4 15.Bh2 Bd7
+16.O-O-O Rc8 17.Rhe1 b5 18.Qf2 Qc7 19.e5 b4 20.Rd3 dxe5 21.fxe5 bxc3 22.Rxc3 Qxc3
+23.bxc3 Ba3+ 24.Kd2 Nd5 25.Re4 Rxc3 26.Rg4 O-O 27.Qxh4 Rfc8 28.Nd4 Bb4 29.Ke2 Bb5+
+30.Nxb5 Rxc2+ 31.Kf3 axb5 32.Rxb4 Nxb4 33.Qxb4 R8c3+  0-1
+
+[Event "Linares"]
+[Site "Linares"]
+[Date "1993.??.??"]
+[Round "7"]
+[White "Gelfand, Boris"]
+[Black "Ivanchuk, Vassily"]
+[Result "0-1"]
+[WhiteElo "2690"]
+[BlackElo "2710"]
+[ECO "D36"]
+
+1.d4 Nf6 2.c4 e6 3.Nf3 d5 4.Nc3 Nbd7 5.cxd5 exd5 6.Bg5 Be7 7.e3 O-O 8.Bd3 Re8
+9.Qc2 Nf8 10.O-O c6 11.h3 g6 12.Rab1 Ne6 13.Bh6 Ng7 14.b4 a6 15.a4 Bf5 16.Ne5 Rc8
+17.Bxg7 Bxd3 18.Nxd3 Kxg7 19.Rb3 Bd6 20.b5 cxb5 21.axb5 a5 22.Qb2 b6 23.Na4 Rc4
+24.Ra1 Ne4 25.f3 Ng3 26.Ne5 Bxe5 27.dxe5 Qc7 28.Kh2 Nf5 29.f4 Rc2 30.Rc3 Qxc3
+31.Qxc3 Rxc3 32.Nxc3 Nxe3 33.Na4 d4 34.Ra3 Nc4 35.Rd3 Rd8 36.Kg3 Rd5 37.Kf2 g5
+38.g3 Kg6  0-1
