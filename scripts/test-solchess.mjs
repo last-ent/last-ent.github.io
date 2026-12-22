@@ -396,6 +396,16 @@ console.log('GTM comment tags [Endgame]/[Crit] (v2.37)');
     'tags export into the move comment alongside [%clk]: ' + at3.split('\n').pop());
   run('globalThis.__ap3p = parsePgn(__at3);');
   ok(run('__ap3p.error') === null, 'tagged export re-parses error-free');
+  // Lichess display rule (lila tree.scala): strip `[%…]` meta tokens from the
+  // comment, parse `[%clk …]` anywhere → `[Endgame] [Crit]` stays visible.
+  ok(at3.replace(/\[%[^\]]+\]/g, ' ').trim().includes('[Endgame]') &&
+     at3.replace(/\[%[^\]]+\]/g, ' ').trim().includes('[Crit]'),
+    'custom bracket tags survive Lichess meta stripping');
+  run(`globalThis.__at3b = annotatedPgnFor({ ...__ap3, raw: ${JSON.stringify(PGN1)} }, {
+    4: { qual: null, eval: null, tags: ['Endgame', 'Crit'] },
+  }, 0, { 4: 5000 });`);
+  ok(run('__at3b').includes('3. Bb5 { [Endgame] [Crit] [%clk 0:00:05] } 1-0'),
+    'both tags keep canonical order before [%clk]');
 }
 
 console.log('collection progress stats (v2.33)');

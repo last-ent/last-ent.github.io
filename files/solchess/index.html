@@ -7604,6 +7604,9 @@ function annotatedPgnFor(game, userAnns, analysisMs, moveTimes) {
     let txt = annSpliceText(userAnns[i]);
     // User tags ([Endgame]/[Crit]) + the per-move clock live in one PGN
     // comment, e.g. `{ [Crit] [%clk 0:00:04] }`, after the quality/eval NAGs.
+    // Lichess strips `[%…]` meta tokens from the displayed comment and finds
+    // `[%clk …]` anywhere in it (tree.scala metaReg/clockRegex), so custom
+    // bracket tags survive the round-trip in any order.
     const bits = annTagsOf(userAnns[i]).map((t) => `[${t}]`);
     if (moveTimes && typeof moveTimes[i] === 'number' && moveTimes[i] >= 0) {
       bits.push(`[%clk ${fmtPgnTime(moveTimes[i])}]`);
