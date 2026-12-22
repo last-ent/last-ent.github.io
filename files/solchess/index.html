@@ -177,6 +177,21 @@
   .acc-toggle:active { background: #383838; }
   #view-collections > .acc-toggle, #view-collections > .acc-panel { margin-top: 8px; }
   .acc-panel[hidden] { display: none !important; }
+  /* v2.42: collection section separators (skipped / finished) — accordion headers */
+  .coll-section-toggle {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin-top: 6px; background: #202020; border-color: #333;
+  }
+  .coll-section-toggle .sec-label {
+    font-weight: 700; font-size: 0.72rem; letter-spacing: 0.06em;
+    text-transform: uppercase; color: #c8b07a;
+  }
+  .coll-section-toggle[data-kind="finished"] .sec-label { color: #a0d78a; }
+  .coll-section-toggle .sec-count {
+    font-size: 0.68rem; font-weight: 700; border: 1px solid #444; border-radius: 999px;
+    padding: 1px 7px; color: #bbb; background: #191919;
+  }
+  .coll-section-toggle .sec-chev { color: #777; font-size: 0.7rem; }
   .games-tools {
     position: sticky; top: 0; z-index: 5; background: #1b1b1b;
     padding: 2px 0 8px; flex: 0 0 auto;
@@ -4938,7 +4953,10 @@ class Chess {
 // new Spassky collections start active (next up: 1953 Bucharest).
 // v2.41 = a 100%-played collection shows "Finished", not the default "Skipped"
 // badge (explicit user marks still override).
-const SOLCHESS_VERSION = 'v2.41';
+// v2.42 = collection list: skipped and finished sections get their own
+// separator/accordion headers with collection counts, under the top-level
+// collections divider.
+const SOLCHESS_VERSION = 'v2.42';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -6651,6 +6669,31 @@ function toggleColls() {
   panel.hidden = !panel.hidden;
   syncAccToggle(btn, panel);
 }
+function renderCollSection(list, kind, label, items) {
+  if (!items.length) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'acc-toggle coll-section-toggle';
+  btn.id = kind + 'CollToggle';
+  btn.dataset.kind = kind;
+  btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<span class="sec-label"></span><span class="sec-count"></span><span class="sec-chev"></span>';
+  btn.querySelector('.sec-label').textContent = label;
+  btn.querySelector('.sec-count').textContent = String(items.length);
+  btn.querySelector('.sec-chev').textContent = '\u25BE';
+  const panel = document.createElement('div');
+  panel.className = 'card-list acc-panel';
+  panel.id = kind + 'CollPanel';
+  panel.hidden = true;
+  for (const c of items) panel.appendChild(collCardEl(c));
+  btn.onclick = () => {
+    panel.hidden = !panel.hidden;
+    btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+    btn.querySelector('.sec-chev').textContent = panel.hidden ? '\u25BE' : '\u25B4';
+  };
+  list.appendChild(btn);
+  list.appendChild(panel);
+}
 function renderCollections() {
   const list = el('collList');
   list.replaceChildren();
@@ -6662,26 +6705,41 @@ function renderCollections() {
   }
   el('collEmpty').hidden = true;
   el('collError').hidden = true;
-  // v2.35: finished collections sink to the bottom; the first unfinished one
-  // (next in line) stays expanded — the rest collapse behind the accordion.
+  // v2.35/v2.40/v2.42: order active → skipped → finished (manifest order within
+  // each). The first active collection stays expanded on top; the remaining
+  // active ones collapse behind "Show N more collections"; skipped and finished
+  // each get their own separator/accordion header with a collection count.
+  // Everything renders inside #collList, below the top-level collections
+  // divider (hr.coll-divider).
   const ordered = orderCollections(names);
-  list.appendChild(collCardEl(ordered[0]));
-  const rest = ordered.slice(1);
-  if (!rest.length) return;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'acc-toggle';
-  btn.id = 'collToggle';
-  btn.setAttribute('aria-expanded', 'false');
-  btn.onclick = toggleColls;
-  const panel = document.createElement('div');
-  panel.className = 'card-list acc-panel';
-  panel.id = 'moreColls';
-  panel.hidden = true;
-  for (const c of rest) panel.appendChild(collCardEl(c));
-  syncAccToggle(btn, panel);
-  list.appendChild(btn);
-  list.appendChild(panel);
+  const active = [], skipped = [], finished = [];
+  for (const c of ordered) {
+    const st = effectiveCollStatus(c.id);
+    if (st === 'finished') finished.push(c);
+    else if (st === 'skipped') skipped.push(c);
+    else active.push(c);
+  }
+  const top = active.shift() || skipped.shift() || finished.shift();
+  if (!top) return;
+  list.appendChild(collCardEl(top));
+  if (active.length) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'acc-toggle';
+    btn.id = 'collToggle';
+    btn.setAttribute('aria-expanded', 'false');
+    btn.onclick = toggleColls;
+    const panel = document.createElement('div');
+    panel.className = 'card-list acc-panel';
+    panel.id = 'moreColls';
+    panel.hidden = true;
+    for (const c of active) panel.appendChild(collCardEl(c));
+    syncAccToggle(btn, panel);
+    list.appendChild(btn);
+    list.appendChild(panel);
+  }
+  renderCollSection(list, 'skipped', 'Skipped', skipped);
+  renderCollSection(list, 'finished', 'Finished', finished);
 }
 
 async function openCollection(id, encrypted) {
