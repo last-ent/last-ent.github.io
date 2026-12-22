@@ -250,6 +250,7 @@
     padding: 8px 10px; cursor: pointer; flex: 1 1 auto; min-height: 40px; min-width: 0;
   }
   .tbtn.active { background: #c05530; color: #f0e0d6; border-color: #c05530; }
+  .tbtn.tg { font-size: 0.8rem; padding: 8px 6px; }
   .ann-src {
     font-size: 0.74rem; color: #7a7a7a; font-style: italic;
     border-top: 1px dashed #333; padding-top: 4px;
@@ -4425,6 +4426,7 @@ class Chess {
         <div class="ann-rows">
           <div class="ann-row" id="evalRow"></div>
           <div class="ann-row" id="glyphRow"></div>
+          <div class="ann-row" id="tagRow"></div>
         </div>
         <div class="ann-src" id="annSrc"></div>
       </div>
@@ -4891,7 +4893,10 @@ class Chess {
 // v2.36 = collection game list: next up (first unplayed) pinned, then the
 // remaining unplayed games in order, then a second divider and the played
 // games (done) at the bottom.
-const SOLCHESS_VERSION = 'v2.36';
+// v2.37 = GTM annotate dock: [Endgame] and [Crit] tag buttons (toggle like
+// glyphs, persist with annotations, show in the move list, export into the
+// move's comment).
+const SOLCHESS_VERSION = 'v2.37';
 const SKIP_MOVES_KEY = 'solchess-skip-moves';
 const SKIP_MOVES_DEFAULT = 6;   // v2.30: default opening full moves skipped (guess from move 7)
 const EVALS = [
@@ -4909,6 +4914,7 @@ const EVAL_GLYPH = {};
 for (const e of EVALS) if (e.glyph) EVAL_GLYPH[e.sym] = e.glyph;
 const evalGlyph = (sym) => EVAL_GLYPH[sym] || sym;
 const QUALS = ['!', '!!', '?', '??', '!?', '?!'];
+const ANN_TAGS = ['Endgame', 'Crit'];   // v2.37: comment tags toggled like glyphs
 const NAG_FROM_SYM = {};
 for (const e of EVALS) NAG_FROM_SYM[e.sym] = e.nag;
 const NAG_QUALITY = { 1: '!', 2: '?', 3: '!!', 4: '??', 5: '!?', 6: '?!' };
@@ -5182,6 +5188,18 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', persistFo
 
 // Pure fns: `annTextFor` emits PGN NAG tokens (for export splicing);
 // `annDisplayFor` emits the display symbols/glyphs (for button + move list).
+function annTagsOf(a) {
+  if (!a || !Array.isArray(a.tags)) return [];
+  return ANN_TAGS.filter((t) => a.tags.includes(t));
+}
+function toggleAnnTag(a, tag) {
+  if (!a || !ANN_TAGS.includes(tag)) return false;
+  const has = annTagsOf(a).includes(tag);
+  const next = new Set(annTagsOf(a));
+  if (has) next.delete(tag); else next.add(tag);
+  a.tags = ANN_TAGS.filter((t) => next.has(t));
+  return !has;
+}
 function annTextFor(a) {
   if (!a) return '';
   const parts = [];
@@ -5194,6 +5212,7 @@ function annDisplayFor(a) {
   const parts = [];
   if (a.qual) parts.push(a.qual);
   if (a.eval) parts.push(evalGlyph(a.eval));
+  for (const t of annTagsOf(a)) parts.push('[' + t + ']');
   return parts.filter(Boolean).join(' ');
 }
 function fmtAnn(plyIdx) {
@@ -5307,7 +5326,11 @@ function annotationsForKey(key) {
   for (const [k, v] of Object.entries(blob)) {
     const m = /^p(\d+)$/.exec(k);
     if (!m || !v || typeof v !== 'object') continue;
-    out[Number(m[1])] = { eval: v.eval || null, qual: v.qual || null };
+    out[Number(m[1])] = {
+      eval: v.eval || null,
+      qual: v.qual || null,
+      tags: Array.isArray(v.tags) ? ANN_TAGS.filter((t) => v.tags.includes(t)) : [],
+    };
   }
   return out;
 }
@@ -5319,7 +5342,12 @@ function persistAnnotationsForCurrentGame() {
   if (!key) return;
   const blob = {};
   for (const [ply, a] of Object.entries(state.userAnns || {})) {
-    if (a && (a.eval || a.qual)) blob['p' + ply] = { eval: a.eval || null, qual: a.qual || null };
+    if (!a) continue;
+    const tags = annTagsOf(a);
+    if (!a.eval && !a.qual && !tags.length) continue;
+    const rec = { eval: a.eval || null, qual: a.qual || null };
+    if (tags.length) rec.tags = tags;
+    blob['p' + ply] = rec;
   }
   const doc = annotationsLocal();
   const games = { ...(doc.games || {}) };
@@ -6859,6 +6887,12 @@ function renderAnnList(g, anns) {
       ev.textContent = evalGlyph(a.eval);
       row.appendChild(ev);
     }
+    for (const t of annTagsOf(a)) {
+      const tg = document.createElement('span');
+      tg.className = 'an-tag';
+      tg.textContent = '[' + t + ']';
+      row.appendChild(tg);
+    }
     box.appendChild(row);
   }
   if (!box.children.length) {
@@ -7146,7 +7180,9 @@ function currentProject() {   // which ply the annotation targets
 function curAnn() {
   const p = currentProject();
   if (!p) return null;
-  return state.userAnns[p.pi] || (state.userAnns[p.pi] = { eval: null, qual: null });
+  const a = state.userAnns[p.pi] || (state.userAnns[p.pi] = { eval: null, qual: null, tags: [] });
+  if (!Array.isArray(a.tags)) a.tags = [];
+  return a;
 }
 function setTarget(opp) { state.annotatingOpponent = opp; syncDock(); renderPlay(); }
 function pickEval(sym) {
@@ -7158,6 +7194,12 @@ function pickEval(sym) {
 function pickQual(glyph) {
   const a = curAnn(); if (!a) return;
   a.qual = a.qual === glyph ? null : glyph;
+  persistAnnotationsForCurrentGame();
+  syncDock(); renderPlay();
+}
+function pickTag(tag) {
+  const a = curAnn(); if (!a) return;
+  toggleAnnTag(a, tag);
   persistAnnotationsForCurrentGame();
   syncDock(); renderPlay();
 }
@@ -7379,6 +7421,7 @@ function syncDock() {
   tO.classList.toggle('active', state.stepIndex > 0 && state.annotatingOpponent);
   for (const b of document.querySelectorAll('.tbtn.ev')) b.classList.toggle('active', !!a && a.eval === b.dataset.eval);
   for (const b of document.querySelectorAll('.tbtn.ql')) b.classList.toggle('active', !!a && a.qual === b.dataset.qual);
+  for (const b of document.querySelectorAll('.tbtn.tg')) b.classList.toggle('active', !!a && annTagsOf(a).includes(b.dataset.tag));
   const src = currentSrcComment();
   el('annSrc').innerHTML = src ? '<b>Game note:</b> \u201C' + src.replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch])) + '\u201D'
     : '(no source annotation on this move)';
@@ -7559,11 +7602,13 @@ function annotatedPgnFor(game, userAnns, analysisMs, moveTimes) {
   for (let i = positions.length - 1; i >= 0; i--) {
     const p = positions[i];
     let txt = annSpliceText(userAnns[i]);
-    // Per-move elapsed time as a standard PGN clock comment right after the
-    // move (`[%clk H:MM:SS]`, Lichess-rendered), alongside any quality/eval NAGs.
+    // User tags ([Endgame]/[Crit]) + the per-move clock live in one PGN
+    // comment, e.g. `{ [Crit] [%clk 0:00:04] }`, after the quality/eval NAGs.
+    const bits = annTagsOf(userAnns[i]).map((t) => `[${t}]`);
     if (moveTimes && typeof moveTimes[i] === 'number' && moveTimes[i] >= 0) {
-      txt += ` { [%clk ${fmtPgnTime(moveTimes[i])}] }`;
+      bits.push(`[%clk ${fmtPgnTime(moveTimes[i])}]`);
     }
+    if (bits.length) txt += ` { ${bits.join(' ')} }`;
     if (!txt) continue;
     out = out.slice(0, p.end) + txt + out.slice(p.end);
   }
@@ -9487,6 +9532,13 @@ function buildControls() {
     b.className = 'tbtn ql'; b.dataset.qual = q; b.textContent = q;
     b.onclick = () => pickQual(q);
     qlRow.appendChild(b);
+  }
+  const tgRow = el('tagRow');
+  for (const t of ANN_TAGS) {
+    const b = document.createElement('button');
+    b.className = 'tbtn tg'; b.dataset.tag = t; b.textContent = '[' + t + ']';
+    b.onclick = () => pickTag(t);
+    tgRow.appendChild(b);
   }
 }
 

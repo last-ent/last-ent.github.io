@@ -369,6 +369,35 @@ console.log('per-move time export uses Lichess %clk (v2.31)');
   ok(at.includes('{ Analysis time: 1:05 }'), 'analysis time comment intact');
 }
 
+console.log('GTM comment tags [Endgame]/[Crit] (v2.37)');
+{
+  run('globalThis.__tg = { eval: null, qual: "?", tags: [] };');
+  ok(run('toggleAnnTag(__tg, "Crit")') === true && run('__tg.tags.join(",")') === 'Crit',
+    'tag toggled on');
+  ok(run('toggleAnnTag(__tg, "Crit")') === false && run('__tg.tags.join(",")') === '',
+    'tag toggled off');
+  run('toggleAnnTag(__tg, "Endgame"); toggleAnnTag(__tg, "Crit");');
+  ok(run('__tg.tags.join(",")') === 'Endgame,Crit', 'canonical tag order');
+  ok(run('annDisplayFor(__tg)') === '? [Endgame] [Crit]',
+    'move-list display includes glyph + tags');
+  run('sync.annotationsDoc = { games: { K: { p0: { qual: null, eval: null, tags: ["Crit"] } } } };');
+  ok(run('annotationsForKey("K")[0].tags.join(",")') === 'Crit',
+    'annotations doc round-trips tags');
+  ok(run('annotationsForKey("K")[0].qual === null && annotationsForKey("K")[0].eval === null'),
+    'tag-only annotation survives with null glyph/eval');
+  run('sync.annotationsDoc = null;');
+  run(`globalThis.__ap3 = parsePgn(${JSON.stringify(PGN1)});`);
+  run(`globalThis.__at3 = annotatedPgnFor({ ...__ap3, raw: ${JSON.stringify(PGN1)} }, {
+    0: { qual: null, eval: null, tags: ['Endgame'] },
+    2: { qual: null, eval: null, tags: ['Crit'] },
+  }, 0, { 2: 4000 });`);
+  const at3 = run('__at3');
+  ok(at3.includes('1. e4 { [Endgame] } e5 2. Nf3 { [Crit] [%clk 0:00:04] }'),
+    'tags export into the move comment alongside [%clk]: ' + at3.split('\n').pop());
+  run('globalThis.__ap3p = parsePgn(__at3);');
+  ok(run('__ap3p.error') === null, 'tagged export re-parses error-free');
+}
+
 console.log('collection progress stats (v2.33)');
 {
   run(`
