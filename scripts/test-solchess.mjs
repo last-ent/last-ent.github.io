@@ -502,6 +502,10 @@ console.log('collection status: skipped/finished bands (v2.40)');
     ]);
   `);
   ok(run('effectiveCollStatus("Stein")') === 'skipped', 'existing collections default to skipped');
+  run('state.collCounts = new Map([["Stein", 1]]); sync.playedDoc = { games: { [playedKeyOf("Stein", "1")]: { completedAt: "x" } } };');
+  ok(run('effectiveCollStatus("Stein")') === 'finished', '100%-played default-skipped collection shows finished (v2.41)');
+  ok(run('collIsFinished("Stein")') === true, 'collIsFinished true for 100%-played default-skipped collection');
+  run('state.collCounts = new Map(); sync.playedDoc = { games: {} };');
   ok(run('effectiveCollStatus("Spassky: 1953 Bucharest International")') === 'active', 'new Spassky collections default to active');
   ok(run('__cs.map(c => c.id).join(",")') === 'Spassky: 1953 Bucharest International,Spassky: 1955 Gothenburg Interzonal,Spassky: v. Fischer, 1960 Mar del Plata International,Spassky: 1961 29th USSR Championship,Spassky,Stein',
     'active collections first in manifest order, skipped after');
